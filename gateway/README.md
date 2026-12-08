@@ -1,0 +1,5 @@
+# Site gateway
+
+`gateway/agent/site.py` polls a site-scoped config endpoint with a gateway ID/secret. It manages a bounded set of FFmpeg RTSP workers, applies camera config revisions, watches output progress, reports state transitions and retries after stalls/exits. `gateway/agent/detector.py` defines the event window adapter; detectors submit windows through the authenticated gateway event API. RTSP source passwords remain in a protected site-local JSON file addressed by camera UUID (`GATEWAY_CREDENTIALS_FILE`), not in central camera URLs.
+
+`gateway/fixtures/` holds four camera-scoped central publishers and a separate private source publisher used by the demo gateway. The fixture is deterministic and fault-controllable; it is not a production site connector. The `health.jsonl` journal is bounded to approximately two 10 MB files and contains state snapshots only. It is **not a durable video spool**. One FFmpeg per source and a three-second polling loop are pilot limits. Test long WAN outage, credential rotation, video spool recovery and high density on site hardware before use with real customers.

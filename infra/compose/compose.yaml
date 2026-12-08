@@ -1,0 +1,286 @@
+services:
+  postgres:
+    image: postgres:17.6
+    environment:
+      POSTGRES_DB: orbro
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?set PG_ADMIN_PASSWORD in .env}
+    volumes:
+      - platform_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d orbro"]
+      interval: 5s
+      retries: 20
+  db-bootstrap:
+    image: postgres:17.6
+    entrypoint: ["sh", "/scripts/bootstrap.sh"]
+    environment:
+      PG_ADMIN_PASSWORD: ${PG_ADMIN_PASSWORD:?set PG_ADMIN_PASSWORD in .env}
+      DB_PLATFORM_PASSWORD: ${DB_PLATFORM_PASSWORD:?set DB_PLATFORM_PASSWORD in .env}
+      DB_TENANT_PASSWORD: ${DB_TENANT_PASSWORD:?set DB_TENANT_PASSWORD in .env}
+      DB_MEDIA_PASSWORD: ${DB_MEDIA_PASSWORD:?set DB_MEDIA_PASSWORD in .env}
+      DB_WORKER_PASSWORD: ${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}
+    volumes:
+      - ../../backend/sql:/sql:ro
+      - ./postgres/bootstrap.sh:/scripts/bootstrap.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+  demo-seed:
+    image: postgres:17.6
+    entrypoint: ["sh", "-c", "PGPASSWORD=\"$$PG_ADMIN_PASSWORD\" psql -1 -h postgres -U postgres -d orbro -v ON_ERROR_STOP=1 -v publisher_secret=\"$$MEDIA_PUBLISH_SECRET\" -v gateway_secret=\"$$GATEWAY_SECRET\" -f /fixtures/demo_seed.sql"]
+    environment:
+      PG_ADMIN_PASSWORD: ${PG_ADMIN_PASSWORD:?set PG_ADMIN_PASSWORD in .env}
+      MEDIA_PUBLISH_SECRET: ${MEDIA_PUBLISH_SECRET:?set MEDIA_PUBLISH_SECRET in .env}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?set GATEWAY_SECRET in .env}
+    volumes:
+      - ../../tests/fixtures:/fixtures:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://localhost:8080
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - '127.0.0.1:8080:8080'
+  platform-api:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command: ["uvicorn", "backend.platform_main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://platform_api:${DB_PLATFORM_PASSWORD:?set DB_PLATFORM_PASSWORD in .env}@postgres:5432/orbro
+      OIDC_ISSUER: http://localhost:8080/realms/orbro-platform
+      OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
+      OIDC_AUDIENCE: platform-api
+      OIDC_CLIENT_ID: platform-web
+    ports:
+      - '127.0.0.1:8001:8000'
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+    restart: unless-stopped
+  tenant-api:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command: ["uvicorn", "backend.tenant_main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://tenant_api:${DB_TENANT_PASSWORD:?set DB_TENANT_PASSWORD in .env}@postgres:5432/orbro
+      OIDC_ISSUER: http://localhost:8080/realms/orbro-platform
+      OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
+      OIDC_AUDIENCE: tenant-api
+      OIDC_CLIENT_ID: tenant-web
+      PUBLIC_WHEP_BASE: http://127.0.0.1:8889
+      MTX_API_URL: http://mediamtx:9997
+      ROUTE_SIGNING_SECRET: ${ROUTE_SIGNING_SECRET:?set ROUTE_SIGNING_SECRET in .env}
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_ENDPOINT: minio:9000
+      OBJECT_ACCESS_KEY: ${OBJECT_ACCESS_KEY:?set OBJECT_ACCESS_KEY in .env}
+      OBJECT_SECRET_KEY: ${OBJECT_SECRET_KEY:?set OBJECT_SECRET_KEY in .env}
+    ports:
+      - '127.0.0.1:8002:8000'
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+      minio:
+        condition: service_started
+    restart: unless-stopped
+  media-api:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command: ["uvicorn", "backend.media_main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://media_runtime:${DB_MEDIA_PASSWORD:?set DB_MEDIA_PASSWORD in .env}@postgres:5432/orbro
+      OIDC_ISSUER: http://localhost:8080/realms/orbro-platform
+      OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
+      OIDC_AUDIENCE: tenant-api
+      ROUTE_SIGNING_SECRET: ${ROUTE_SIGNING_SECRET:?set ROUTE_SIGNING_SECRET in .env}
+      METER_WRITE_SECRET: ${METER_WRITE_SECRET:?set METER_WRITE_SECRET in .env}
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+    restart: unless-stopped
+  mediamtx:
+    image: bluenviron/mediamtx:1.21.4
+    volumes:
+      - ./mediamtx.yml:/etc/mediamtx/mediamtx.yml:ro
+      - recording_spool:/recordings
+    working_dir: /etc/mediamtx
+    command: ["./mediamtx.yml"]
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: 127.0.0.1
+    ports:
+      - '127.0.0.1:8554:8554'
+      - '127.0.0.1:8889:8889'
+      - '127.0.0.1:8189:8189/udp'
+    depends_on:
+      - media-api
+    restart: unless-stopped
+  redis:
+    image: redis:7.4.5-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.6.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - '127.0.0.1:9090:9090'
+    depends_on:
+      - platform-api
+      - tenant-api
+      - media-api
+      - mediamtx
+    restart: unless-stopped
+  minio:
+    # The upstream Quay image no longer permits anonymous pulls.
+    # Chainguard's public starter image provides MinIO's S3 API and console.
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${OBJECT_ACCESS_KEY:?set OBJECT_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${OBJECT_SECRET_KEY:?set OBJECT_SECRET_KEY in .env}
+    volumes:
+      - platform_objects:/data
+    ports:
+      - '127.0.0.1:9001:9001'
+    restart: unless-stopped
+  media-controller:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.worker
+    command: ["python", "media-controller/worker.py"]
+    environment:
+      WORKER_DATABASE_URL: postgresql://platform_worker:${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}@postgres:5432/orbro
+      MEDIA_NODES: '[{"id":"local-origin","webrtc_base":"http://127.0.0.1:8889","capacity":1000,"health_url":"http://mediamtx:9997/v3/paths/list"}]'
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+      mediamtx:
+        condition: service_started
+    restart: unless-stopped
+  gateway:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.worker
+    command: ["python", "-m", "gateway.agent.site"]
+    environment:
+      GATEWAY_TENANT_ID: 11111111-1111-4111-8111-111111111111
+      GATEWAY_ID: 30000000-0000-4000-8000-000000000001
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?set GATEWAY_SECRET in .env}
+      GATEWAY_MAX_CHANNELS: 16
+      API_BASE: http://media-api:8000
+    volumes:
+      - gateway_spool:/spool
+    depends_on:
+      - media-api
+      - mediamtx
+      - source-publisher
+    restart: unless-stopped
+  recorder:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.worker
+    command: ["python", "recorder/worker.py"]
+    environment:
+      WORKER_DATABASE_URL: postgresql://platform_worker:${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}@postgres:5432/orbro
+      OBJECT_ENDPOINT: minio:9000
+      OBJECT_ACCESS_KEY: ${OBJECT_ACCESS_KEY:?set OBJECT_ACCESS_KEY in .env}
+      OBJECT_SECRET_KEY: ${OBJECT_SECRET_KEY:?set OBJECT_SECRET_KEY in .env}
+      SEGMENT_SETTLE_SECONDS: 15
+    volumes:
+      - recording_spool:/recordings
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+      mediamtx:
+        condition: service_started
+      minio:
+        condition: service_started
+    restart: unless-stopped
+  operations:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.worker
+    command: ["python", "-m", "operations.worker"]
+    environment:
+      WORKER_DATABASE_URL: postgresql://platform_worker:${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}@postgres:5432/orbro
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  demo-publisher:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.fixture
+    environment:
+      MEDIA_PUBLISH_SECRET: ${MEDIA_PUBLISH_SECRET:?set MEDIA_PUBLISH_SECRET in .env}
+      API_BASE: http://media-api:8000
+    volumes:
+      - ../../videos:/app/videos
+    depends_on:
+      - mediamtx
+    restart: unless-stopped
+  source-mediamtx:
+    image: bluenviron/mediamtx:1.21.4
+    # Private fixture source without host ports.
+    restart: unless-stopped
+  source-publisher:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.fixture
+    command: ["python", "-m", "gateway.fixtures.source_publisher"]
+    volumes:
+      - ../../videos:/app/videos:ro
+    depends_on:
+      - source-mediamtx
+    restart: unless-stopped
+  tenant-console:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"]
+    environment:
+      VITE_CONSOLE: tenant
+    volumes:
+      - ../../frontend:/app
+      - frontend_tenant_node_modules:/app/node_modules
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      - tenant-api
+  platform-console:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0 --port 5174"]
+    environment:
+      VITE_CONSOLE: platform
+    volumes:
+      - ../../frontend:/app
+      - frontend_platform_node_modules:/app/node_modules
+    ports:
+      - '127.0.0.1:5174:5174'
+    depends_on:
+      - platform-api
+volumes:
+  platform_pgdata:
+  platform_objects:
+  recording_spool:
+  gateway_spool:
+  frontend_tenant_node_modules:
+  frontend_platform_node_modules:

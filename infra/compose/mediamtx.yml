@@ -1,0 +1,29 @@
+api: yes
+apiAddress: :9997
+metrics: yes
+metricsAddress: :9998
+rtspTransports: [tcp]
+rtmp: no
+hls: no
+srt: no
+moq: no
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigins: ["http://127.0.0.1:5173"]
+webrtcLocalUDPAddress: :8189
+authMethod: http
+authHTTPAddress: http://media-api:8000/internal/mediamtx/auth
+# Control API stays inside Compose; no host port for 9997.
+authHTTPExclude:
+  - action: api
+  - action: metrics
+paths:
+  all_others:
+    source: publisher
+    record: yes
+    recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+    recordFormat: fmp4
+    recordPartDuration: 1s
+    recordMaxPartSize: 50M
+    recordSegmentDuration: 10s
+    recordDeleteAfter: 0s

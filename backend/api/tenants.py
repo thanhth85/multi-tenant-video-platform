@@ -1,0 +1,78 @@
+"""Tenant Manager delegates only the sites they already control."""
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field
+
+from backend import db
+from backend.audit import record
+from backend.contract import InputModel
+from backend.security import TenantContext, tenant_context, require_role, ROLE_CODES, TENANT_ROLES
+
+router = APIRouter()
+
+class MemberInput(InputModel):
+    subject: str = Field(min_length=1, max_length=200)
+    role: str = Field(pattern='^(operator|viewer|billing)$')
+    site_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+def own_sites(ctx):
+    return {row['site_id'] for row in db.all_rows(ctx.connection,
+        'SELECT site_id FROM tenant_site_grants WHERE tenant_id=%s AND subject=%s',
+        (ctx.tenant_id,ctx.subject))}
+
+@router.get('/api/tenants/{tenant_id}/members')
+def members(ctx: TenantContext=Depends(tenant_context)):
+    require_role(ctx,'manager')
+    rows=db.all_rows(ctx.connection,'''SELECT m.subject,m.role,
+        COALESCE(array_agg(g.site_id ORDER BY g.site_id) FILTER (WHERE g.site_id IS NOT NULL),
+          ARRAY[]::uuid[]) AS site_ids
+        FROM tenant_memberships m LEFT JOIN tenant_site_grants g
+          ON g.tenant_id=m.tenant_id AND g.subject=m.subject
+        WHERE m.tenant_id=%s GROUP BY m.subject,m.role ORDER BY m.subject''',(ctx.tenant_id,))
+    return {'members':[{**row,'role':TENANT_ROLES[row['role']]} for row in rows]}
+
+@router.put('/api/tenants/{tenant_id}/members')
+def put_member(payload:MemberInput,ctx:TenantContext=Depends(tenant_context)):
+    require_role(ctx,'manager')
+    if payload.subject==ctx.subject or len(set(payload.site_ids))!=len(payload.site_ids):
+        raise HTTPException(422,'Invalid member or duplicate sites')
+    available=own_sites(ctx)
+    if not set(payload.site_ids)<=available:
+        raise HTTPException(403,'Cannot delegate a site you do not manage')
+    conn=ctx.connection
+    conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',(str(ctx.tenant_id),))
+    existing=db.one(conn,'SELECT tenant_member_role(%s,%s) AS role',
+                    (ctx.tenant_id,payload.subject))
+    if existing['role']==1:
+        raise HTTPException(403,'Only the Platform provisioner can assign a Tenant Manager')
+    if existing['role'] is not None and not db.one(conn,'SELECT tenant_can_manage_member(%s,%s) AS allowed',
+                               (ctx.tenant_id,payload.subject))['allowed']:
+        raise HTTPException(403,'Member has grants outside your sites')
+    if existing['role'] is not None:
+        conn.execute('UPDATE tenant_memberships SET role=%s WHERE tenant_id=%s AND subject=%s',
+                     (ROLE_CODES[payload.role],ctx.tenant_id,payload.subject))
+    else:
+        conn.execute('INSERT INTO tenant_memberships(tenant_id,subject,role) VALUES(%s,%s,%s)',
+                     (ctx.tenant_id,payload.subject,ROLE_CODES[payload.role]))
+    conn.execute('DELETE FROM tenant_site_grants WHERE tenant_id=%s AND subject=%s',
+                 (ctx.tenant_id,payload.subject))
+    for site in payload.site_ids:
+        conn.execute('''INSERT INTO tenant_site_grants(tenant_id,subject,site_id,granted_by)
+                        VALUES(%s,%s,%s,%s)''',(ctx.tenant_id,payload.subject,site,ctx.subject))
+    record(ctx,'member.upsert',payload.subject,
+           {'role':payload.role,'site_ids':[str(site) for site in payload.site_ids]})
+    return {'subject':payload.subject,'role':payload.role,'site_ids':payload.site_ids}
+
+@router.delete('/api/tenants/{tenant_id}/members/{subject}')
+def delete_member(subject:str,ctx:TenantContext=Depends(tenant_context)):
+    require_role(ctx,'manager')
+    if subject==ctx.subject or not db.one(ctx.connection,
+       'SELECT tenant_can_manage_member(%s,%s) AS allowed',(ctx.tenant_id,subject))['allowed']:
+        raise HTTPException(404,'Delegated member not found')
+    ctx.connection.execute('DELETE FROM tenant_site_grants WHERE tenant_id=%s AND subject=%s',
+                           (ctx.tenant_id,subject))
+    ctx.connection.execute('DELETE FROM tenant_memberships WHERE tenant_id=%s AND subject=%s AND role<>1',
+                           (ctx.tenant_id,subject))
+    record(ctx,'member.delete',subject)
+    return {'deleted':True}

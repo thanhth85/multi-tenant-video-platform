@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+frontend/node_modules/
+frontend/dist/
+frontend/dist-tenant/
+frontend/dist-platform/
+frontend/*.tsbuildinfo
+runtime/
+logs/
+results/
+videos/*
+!videos/.gitkeep
+**/__pycache__/
+**/*.pyc
+*.db
+*.sqlite*
