@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from psycopg.errors import InsufficientPrivilege, UndefinedTable
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from backend.common import db
+from backend.shared import db
 
 manager='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 operator='99999999-9999-4999-8999-999999999999'

@@ -35,7 +35,7 @@ export function useWebRtc(tenantId: string, cameraId: string, accessToken: strin
     async function connect() {
       try {
         setState(retries ? 'reconnecting' : 'connecting');
-        const route = await api<Route>(`/api/tenants/${tenantId}/cameras/${cameraId}/route`, accessToken);
+        const route = await api<Route>(`/api/v1/tenants/${tenantId}/cameras/${cameraId}/route`, accessToken);
         if (abort.signal.aborted || !video.current) return;
         dispose = await openWhep(route.whep_url, route.token, video.current, abort.signal,
           () => retry('WebRTC connection lost'));

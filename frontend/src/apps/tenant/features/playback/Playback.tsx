@@ -6,11 +6,11 @@ export function Playback({session}:{session:Session}) {
   const [items,setItems]=useState<Recording[]>([]);
   const [playing,setPlaying]=useState('');
   const [source,setSource]=useState('');
-  useEffect(()=>{let active=true;void api<{recordings:Recording[]}>(`/api/tenants/${session.tenantId}/recordings`,session.token)
+  useEffect(()=>{let active=true;void api<{recordings:Recording[]}>(`/api/v1/tenants/${session.tenantId}/recordings`,session.token)
     .then(x=>{if(active)setItems(x.recordings);}).catch(e=>session.notify(e.message));
     return()=>{active=false;setPlaying('');};},[session.tenantId,session.token,session.revision]);
   useEffect(()=>{if(!playing)return;const controller=new AbortController();let url='';
-    void fetch(`/api/tenants/${session.tenantId}/recordings/${playing}/content`,
+    void fetch(`/api/v1/tenants/${session.tenantId}/recordings/${playing}/content`,
       {headers:{Authorization:`Bearer ${session.token}`},signal:controller.signal})
       .then(r=>{if(!r.ok)throw Error(`Playback HTTP ${r.status}`);return r.blob();})
       .then(blob=>{if(!controller.signal.aborted){url=URL.createObjectURL(blob);setSource(url);}})

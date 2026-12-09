@@ -12,6 +12,7 @@ import { Alerts } from './features/alerts/Alerts';
 import { Policy } from './features/policy/Policy';
 import { Usage } from './features/usage/Usage';
 import { Billing } from './features/billing/Billing';
+import { Reconciliation } from './features/reconciliation/Reconciliation';
 import type { Session } from '../../shared/types';
 
 export default function TenantApp(){
@@ -35,6 +36,7 @@ export default function TenantApp(){
     :page==='policy'?<Policy session={session}/>
     :page==='usage'?<Usage session={session}/>
     :page==='billing'?<Billing session={session}/>
+    :page==='reconciliation'?<Reconciliation session={session}/>
     :page==='members'?<Members session={session}/>:null
   ):<p>No tenant membership assigned.</p>;
   return <AppShell identity={identity} area="tenant" page={page} tenantId={selectedTenant}

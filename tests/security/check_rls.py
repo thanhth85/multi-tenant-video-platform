@@ -4,7 +4,7 @@ import sys
 from uuid import UUID
 from psycopg.errors import InsufficientPrivilege, UndefinedTable, UndefinedFunction
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from backend.common import db
+from backend.shared import db
 
 a=UUID('11111111-1111-4111-8111-111111111111')
 b=UUID('22222222-2222-4222-8222-222222222222')

@@ -15,8 +15,8 @@ export function LiveGrid({ session }: { session: Session }) {
   const size = columns*columns;
   useEffect(() => { setPage(0);setSelectedId(''); }, [session.tenantId, columns]);
   useEffect(() => { let active=true;
-    void Promise.all([api<{cameras:Camera[]}>(`/api/tenants/${session.tenantId}/cameras?limit=${size}&offset=${page*size}`,session.token),
-      api<{camera_count:number}>(`/api/tenants/${session.tenantId}/summary`,session.token)])
+    void Promise.all([api<{cameras:Camera[]}>(`/api/v1/tenants/${session.tenantId}/cameras?limit=${size}&offset=${page*size}`,session.token),
+      api<{camera_count:number}>(`/api/v1/tenants/${session.tenantId}/summary`,session.token)])
       .then(([list,total])=>{if(active){setCameras(list.cameras);setCount(total.camera_count);}})
       .catch(e=>{if(active)session.notify((e as Error).message);});
     return()=>{active=false;};
@@ -25,7 +25,7 @@ export function LiveGrid({ session }: { session: Session }) {
   function choose(camera:Camera){setSelectedId(camera.id);setTargetFps(camera.target_fps);}
   async function changeFps(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();if(!selected || !Number.isInteger(targetFps) || targetFps<1 || targetFps>30)return;
-    try {await api(`/api/tenants/${session.tenantId}/cameras/${selected.id}`,session.token,'PUT',
+    try {await api(`/api/v1/tenants/${session.tenantId}/cameras/${selected.id}`,session.token,'PUT',
       {target_fps:targetFps});session.notify(`${selected.name}: requested ${targetFps} FPS. Applying configuration…`);
       session.refresh();}
     catch (error) {session.notify((error as Error).message);}

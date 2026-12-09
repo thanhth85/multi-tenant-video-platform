@@ -12,13 +12,14 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from fastapi import HTTPException
-from backend.common import settings
+from backend.shared.config import settings
 from backend.tenant.app import app
 from backend.media.app import app as media_app
-from backend.common import routes
-from backend.common.plans import replay_invoice, simulate
-from backend.common.security import verify_access_token, tenant_context, TenantContext
-import backend.common.security as security
+from backend.shared.auth import route_grant as routes
+from backend.tenant.domain.pricing import replay_invoice, simulate
+from backend.shared.auth.oidc import verify_access_token
+from backend.tenant.api.v1.dependencies import tenant_context, TenantContext
+import backend.shared.auth.oidc as security
 
 plan={'code':'standard','version':1,'camera_limit':1000,
       'max_retention_days':30,'hot_included_tb':10,'monthly_usd':4000}
@@ -64,17 +65,18 @@ def fake_one(conn,query,args=()):
         return {'secret_hash':sha256(b'publisher-secret').digest()} if conn.tenant_id==tenant else None
     if 'FROM gateway_agents' in query:
         return {'id':'gateway'} if conn.tenant_id==tenant and args[-1]==sha256(b'gateway-secret').digest() else None
+    if 'route_cutoffs' in query:return None
     raise AssertionError(query)
 
 client=TestClient(app)
 media_client=TestClient(media_app)
-assert client.get(f'/api/tenants/{tenant}/cameras').status_code==401
+assert client.get(f'/api/v1/tenants/{tenant}/cameras').status_code==401
 def fake_verify(token):
     if not token:raise HTTPException(401,'Missing token')
     return {'sub':token,'exp':int((now+timedelta(minutes=5)).timestamp())}
-with patch('backend.media.api.media.db.transaction',fake_transaction),\
-     patch('backend.media.api.media.db.one',fake_one),\
-     patch('backend.media.api.media.verify_access_token',side_effect=fake_verify),\
+with patch('backend.media.api.mediamtx_auth.db.transaction',fake_transaction),\
+     patch('backend.media.api.mediamtx_auth.db.one',fake_one),\
+     patch('backend.media.api.mediamtx_auth.verify_access_token',side_effect=fake_verify),\
      patch.object(settings,'METER_WRITE_SECRET','meter-secret'):
     base={'path':path,'protocol':'webrtc','action':'read'}
     assert media_client.post('/internal/mediamtx/auth',json=base).status_code==401
@@ -95,14 +97,14 @@ with patch('backend.media.api.media.db.transaction',fake_transaction),\
     assert media_client.post('/internal/mediamtx/auth',json={**publish,'action':'api','password':'publisher-secret'}).status_code==403
     app.dependency_overrides[security.principal]=lambda:{'sub':'alice'}
     try:
-        assert client.get('/api/tenants/22222222-2222-4222-8222-222222222222/summary').status_code==404
+        assert client.get('/api/v1/tenants/22222222-2222-4222-8222-222222222222/summary').status_code==404
     finally:
         app.dependency_overrides.clear()
 issued=[]
 connection=SimpleNamespace(execute=lambda query,args:issued.append((query,args)))
 camera_id='10000000-0000-4000-8000-000000000001'
-credential_url=f'/api/tenants/{tenant}/cameras/{camera_id}/publisher-credential'
-with patch('backend.tenant.api.cameras.db.one',return_value={'stream_path':path}):
+credential_url=f'/api/v1/tenants/{tenant}/cameras/{camera_id}/publisher-credential'
+with patch('backend.tenant.api.v1.cameras.db.one',return_value={'stream_path':path}):
     app.dependency_overrides[tenant_context]=lambda:TenantContext(connection,tenant,'alice','viewer')
     assert client.post(credential_url).status_code==403
     app.dependency_overrides[tenant_context]=lambda:TenantContext(connection,tenant,'alice','manager')

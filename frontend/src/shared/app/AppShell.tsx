@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import type { Identity, Tenant } from '../api/client';
 
 export type Area = 'platform' | 'tenant';
-export type Page = 'overview' | 'tenants' | 'operators' | 'live' | 'cameras' | 'sites' | 'alerts' |
-  'recordings' | 'policy' | 'usage' | 'billing' | 'members';
+export type Page = 'overview' | 'tenants' | 'operators' | 'subscriptions' | 'live' | 'cameras' | 'sites' | 'alerts' |
+  'recordings' | 'policy' | 'usage' | 'billing' | 'members' | 'reconciliation';
 type Item = { id: Page; label: string; icon: string };
 const platformItems: Item[] = [
   { id: 'overview', label: 'Platform overview', icon: '◫' },
   { id: 'tenants', label: 'Tenants', icon: '▤' },
+  { id: 'subscriptions', label: 'Subscriptions', icon: '◈' },
   { id: 'operators', label: 'Administration', icon: '♙' },
 ];
 const tenantItems: Item[] = [
@@ -20,10 +21,11 @@ const tenantItems: Item[] = [
   { id: 'policy', label: 'Recording policy', icon: '⚙' },
   { id: 'usage', label: 'Usage & quota', icon: '▥' },
   { id: 'billing', label: 'Invoices', icon: '＄' },
+  { id: 'reconciliation', label: 'Reconciliation', icon: '≡' },
   { id: 'members', label: 'Members', icon: '♙' },
 ];
 const allowed: Record<Tenant['role'], Page[]> = {
-  manager: ['overview','live','cameras','sites','alerts','recordings','policy','usage','billing','members'],
+  manager: ['overview','live','cameras','sites','alerts','recordings','policy','usage','billing','reconciliation','members'],
   operator: ['overview','live','cameras','sites','alerts','recordings'],
   viewer: ['overview','live','alerts','recordings'],
   billing: ['overview','policy','usage','billing'],
@@ -56,7 +58,8 @@ export function AppShell({ identity, area, page, tenantId, onPage, onTenant, onS
       <header className="topbar">
         <div className="breadcrumb"><span>{area === 'platform' ? 'Platform Console' : 'Tenant Console'}</span><span aria-hidden="true">/</span><strong>{selected?.label}</strong></div>
         <div className="topbar-actions">
-          <a className="quiet-button" href={area==='platform'?'http://127.0.0.1:5173/':'http://127.0.0.1:5174/'}
+          <a className="quiet-button" href={import.meta.env.VITE_OTHER_CONSOLE_URL
+            || (area==='platform'?'http://127.0.0.1:5173/':'http://127.0.0.1:5174/')}
              aria-label="Open other console">{area==='platform'?'Tenant Console':'Platform Console'}</a>
           {area==='tenant' && <label className="tenant-picker">Tenant <select value={tenantId} onChange={e=>onTenant(e.target.value)}>
             {identity.tenants.map(tenant=><option key={tenant.tenant_id} value={tenant.tenant_id}>{tenant.slug} · {tenant.role}</option>)}

@@ -7,7 +7,7 @@ BASE=os.environ.get('API_BASE','http://127.0.0.1:8002')
 TOKEN=os.environ['ALICE_TOKEN']
 COMPOSE=['docker','compose','--env-file',str(ROOT/'.env'),'-f',str(ROOT/'infra/compose/compose.yaml')]
 def events():
-    r=httpx.get(f'{BASE}/api/tenants/{TENANT}/cameras/{CAMERA}/events',
+    r=httpx.get(f'{BASE}/api/v1/tenants/{TENANT}/cameras/{CAMERA}/events',
         headers={'Authorization':f'Bearer {TOKEN}'},timeout=10);r.raise_for_status();return r.json()['events']
 def wait_for(status,after,seconds=90):
     deadline=time.monotonic()+seconds

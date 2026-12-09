@@ -1,7 +1,6 @@
 """Private control endpoints for MediaMTX, gateways, publishers and metering."""
-from backend.common.app_factory import create_app
-from backend.media.api import media, gateways, publishers
-from backend.media.api import usage
+from backend.shared.http.app_factory import create_app
+from backend.media.api import gateways, mediamtx_auth, publishers, usage
 
-app = create_app('media-internal', (media.router, gateways.router, publishers.router,
-                                    usage.router))
+app = create_app('media-api', (mediamtx_auth.router, gateways.router,
+    publishers.router, usage.router))

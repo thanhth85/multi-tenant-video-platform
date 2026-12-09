@@ -20,7 +20,7 @@ PENDING=Gauge('recorder_spool_segments','Segments pending upload')
 
 def parse_segment(path):
     try:
-        relative=path.resolve().relative_to(ROOT)
+        relative=path.resolve().relative_to(Path(ROOT).resolve())
         if len(relative.parts)!=4 or relative.parts[0]!='t' or not SEGMENT.fullmatch(relative.name):return None
         tenant=UUID(relative.parts[1]);stamp=datetime.strptime(SEGMENT.fullmatch(relative.name).group(1),
             '%Y-%m-%d_%H-%M-%S-%f').replace(tzinfo=timezone.utc)

@@ -10,7 +10,7 @@ export function useConsoleSession(area:'platform'|'tenant') {
   const [message,setMessage]=useState('Sign in to select a workspace.');
   useEffect(()=>{let active=true;
     void (async()=>{try{
-      const prefix='/api/'+area;
+      const prefix='/api/v1/'+area;
       const response=await fetch(prefix+'/config');
       if(!response.ok)throw Error('Backend unavailable');
       const cfg=parseConfig(await response.json());if(!active)return;setConfig(cfg);

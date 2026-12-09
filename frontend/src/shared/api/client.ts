@@ -19,8 +19,8 @@ export async function request<T>(area: 'platform'|'tenant', path: string, token:
   if (!path.startsWith('/api/') || path.startsWith('//') || path.includes('\\'))
     throw new Error('Invalid API path');
   const platform=area==='platform';
-  if (platform ? !path.startsWith('/api/platform/') :
-    !(path.startsWith('/api/tenant/')||path.startsWith('/api/tenants/')||path.startsWith('/api/plans'))) {
+  if (platform ? !path.startsWith('/api/v1/platform/') :
+    !(path.startsWith('/api/v1/tenant/')||path.startsWith('/api/v1/tenants/')||path.startsWith('/api/v1/plans'))) {
     throw new Error('Request belongs to the other console');
   }
   const response = await fetch(path, {

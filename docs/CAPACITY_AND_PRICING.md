@@ -1,6 +1,6 @@
 # Multi-Tenant Video Surveillance Platform v0.4 — capacity and pricing assumptions
 
-These prices are illustrative prototype inputs in `backend/sql/common/schema.sql` and `backend/sql/tenant/schema.sql`, not a vendor quotation or a validated commercial offer. Decimal units: 1 TB = 10^12 bytes. The simulator assumes constant average bitrate, 24-hour days and a selected event duty cycle. Real invoices need contracts, region, redundancy, compliance, egress mix, compute cost and taxes.
+These prices are illustrative prototype inputs in `database/commondb/schema.sql` and `database/tenantdb/schema.sql`, not a vendor quotation or a validated commercial offer. Decimal units: 1 TB = 10^12 bytes. The simulator assumes constant average bitrate, 24-hour days and a selected event duty cycle. Real invoices need contracts, region, redundancy, compliance, egress mix, compute cost and taxes.
 
 | Plan v1 | Monthly base USD | Cameras | Max retention | Included hot TB |
 | --- | ---: | ---: | ---: | ---: |

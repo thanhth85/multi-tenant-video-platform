@@ -4,10 +4,10 @@ import hmac
 from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import Field
-from backend.common.contract import InputModel
+from backend.shared.contracts.base import InputModel
 from datetime import datetime
-from backend.common import db
-from backend.common.services.health import record as record_health
+from backend.shared import db
+from backend.media.application.gateway_health import record as record_health
 
 router=APIRouter()
 

@@ -1,9 +1,10 @@
 """Private metering callbacks, isolated from public tenant API."""
 from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException
-from backend.common import db, settings
-from backend.common.models import UsageInput
-from backend.common.security import secret_matches
+from backend.shared import db
+from backend.shared.config import settings
+from backend.media.api.schemas.usage import UsageInput
+from backend.shared.auth.secrets import secret_matches
 router=APIRouter()
 
 @router.post('/internal/usage',status_code=201)

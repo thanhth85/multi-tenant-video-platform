@@ -11,7 +11,7 @@ export function TenantOverview({session}:{session:Session}) {
   const [error,setError]=useState('');
   const financial=session.role==='manager'||session.role==='billing';
   const operational=session.role!=='billing';
-  useEffect(()=>{let active=true;const root=`/api/tenants/${session.tenantId}`;
+  useEffect(()=>{let active=true;const root=`/api/v1/tenants/${session.tenantId}`;
     setSummary(undefined);setHealth(undefined);setUsage(undefined);setAlerts([]);
     const requests:Promise<unknown>[]=[api<Summary>(`${root}/summary`,session.token).then(result=>{if(active)setSummary(result);})];
     if(operational){requests.push(api<Health>(`${root}/health-summary`,session.token).then(result=>{if(active)setHealth(result);}));

@@ -5,7 +5,7 @@ import { StatCard, UsageBar } from '../../../../shared/ui/Stats';
 export function Usage({session}:{session:Session}) {
   const [usage,setUsage]=useState<UsageModel>();
   useEffect(()=>{if(session.role!=='manager'&&session.role!=='billing')return;
-    let active=true;void api<UsageModel>(`/api/tenants/${session.tenantId}/usage`,session.token)
+    let active=true;void api<UsageModel>(`/api/v1/tenants/${session.tenantId}/usage`,session.token)
       .then(u=>{if(active)setUsage(u);}).catch(e=>session.notify(e.message));return()=>{active=false;};},
     [session.tenantId,session.token,session.role,session.revision]);
   if(session.role!=='manager'&&session.role!=='billing')return null;

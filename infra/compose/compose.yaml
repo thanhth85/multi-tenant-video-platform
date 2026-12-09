@@ -215,7 +215,7 @@ services:
     command:
     - python
     - -m
-    - operations.worker
+    - backend.workers.quota_alerts
     environment:
       WORKER_DATABASE_URL: postgresql://tenant_worker:${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}@tenant-postgres:5432/tenant
     depends_on:
@@ -304,12 +304,12 @@ services:
     environment:
       DB_HOST: common-postgres
       DB_NAME: common
-      SQL_DIR: /sql/common
+      SQL_DIR: /sql/commondb
       PG_ADMIN_PASSWORD: ${COMMON_PG_ADMIN_PASSWORD:?set admin password in .env}
       DB_PLATFORM_PASSWORD: ${DB_PLATFORM_PASSWORD:?set DB_PLATFORM_PASSWORD in .env}
       DB_DISPATCHER_PASSWORD: ${DB_DISPATCHER_PASSWORD:?set DB_DISPATCHER_PASSWORD in .env}
     volumes:
-    - ../../backend/sql:/sql:ro
+    - ../../database:/sql:ro
     - ./postgres/bootstrap.sh:/scripts/bootstrap.sh:ro
     depends_on:
       common-postgres:
@@ -324,7 +324,7 @@ services:
     environment:
       PG_ADMIN_PASSWORD: ${COMMON_PG_ADMIN_PASSWORD:?set admin password in .env}
     volumes:
-    - ../../tests/fixtures:/fixtures:ro
+    - ../../database/seeds/dev:/fixtures:ro
     depends_on:
       common-bootstrap:
         condition: service_completed_successfully
@@ -351,14 +351,14 @@ services:
     environment:
       DB_HOST: tenant-postgres
       DB_NAME: tenant
-      SQL_DIR: /sql/tenant
+      SQL_DIR: /sql/tenantdb
       PG_ADMIN_PASSWORD: ${TENANT_PG_ADMIN_PASSWORD:?set admin password in .env}
       DB_TENANT_PASSWORD: ${DB_TENANT_PASSWORD:?set DB_TENANT_PASSWORD in .env}
       DB_MEDIA_PASSWORD: ${DB_MEDIA_PASSWORD:?set DB_MEDIA_PASSWORD in .env}
       DB_WORKER_PASSWORD: ${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}
       DB_PROVISIONER_PASSWORD: ${DB_PROVISIONER_PASSWORD:?set DB_PROVISIONER_PASSWORD in .env}
     volumes:
-    - ../../backend/sql:/sql:ro
+    - ../../database:/sql:ro
     - ./postgres/bootstrap.sh:/scripts/bootstrap.sh:ro
     depends_on:
       tenant-postgres:
@@ -376,7 +376,7 @@ services:
       MEDIA_PUBLISH_SECRET: ${MEDIA_PUBLISH_SECRET:?set MEDIA_PUBLISH_SECRET in .env}
       GATEWAY_SECRET: ${GATEWAY_SECRET:?set GATEWAY_SECRET in .env}
     volumes:
-    - ../../tests/fixtures:/fixtures:ro
+    - ../../database/seeds/dev:/fixtures:ro
     depends_on:
       tenant-bootstrap:
         condition: service_completed_successfully
@@ -387,7 +387,7 @@ services:
       dockerfile: infra/compose/Dockerfile.backend
     command:
     - uvicorn
-    - backend.tenant.private.provision:app
+    - backend.workers.tenant_inbox.app:app
     - --host
     - 0.0.0.0
     - --port
@@ -406,7 +406,7 @@ services:
     command:
     - python
     - -m
-    - backend.platform.jobs.dispatch
+    - backend.workers.common_outbox
     environment:
       DATABASE_URL: postgresql://common_dispatcher:${DB_DISPATCHER_PASSWORD:?set DB_DISPATCHER_PASSWORD in .env}@common-postgres:5432/common
       TENANT_PROVISION_URL: http://tenant-provisioner:8000
@@ -416,6 +416,38 @@ services:
         condition: service_completed_successfully
       tenant-provisioner:
         condition: service_started
+    restart: unless-stopped
+  report-projection:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command:
+    - python
+    - -m
+    - backend.workers.report_projection
+    environment:
+      DATABASE_URL: postgresql://common_dispatcher:${DB_DISPATCHER_PASSWORD:?set DB_DISPATCHER_PASSWORD in .env}@common-postgres:5432/common
+      TENANT_PROVISION_URL: http://tenant-provisioner:8000
+      PROVISION_SECRET: ${PROVISION_SECRET:?set PROVISION_SECRET in .env}
+      APP_ENV: dev
+    depends_on:
+      tenant-provisioner:
+        condition: service_started
+    restart: unless-stopped
+  reconciliation:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.worker
+    command:
+    - python
+    - -m
+    - backend.workers.reconciliation
+    environment:
+      WORKER_DATABASE_URL: postgresql://tenant_worker:${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}@tenant-postgres:5432/tenant
+      APP_ENV: dev
+    depends_on:
+      tenant-seed:
+        condition: service_completed_successfully
     restart: unless-stopped
 volumes:
   platform_objects: null

@@ -3,17 +3,17 @@ import { api, type Policy as PolicyModel } from '../../api';
 import type { Session } from '../../../../shared/types';
 export function Policy({session}:{session:Session}) {
   const [policy,setPolicy]=useState<PolicyModel>();const [estimate,setEstimate]=useState('');
-  useEffect(()=>{let active=true;void api<PolicyModel>(`/api/tenants/${session.tenantId}/policy`,session.token)
+  useEffect(()=>{let active=true;void api<PolicyModel>(`/api/v1/tenants/${session.tenantId}/policy`,session.token)
     .then(p=>{if(active)setPolicy(p);}).catch(e=>session.notify(e.message));return()=>{active=false;};},
     [session.tenantId,session.token,session.revision]);
   async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!policy)return;
-    try{await api(`/api/tenants/${session.tenantId}/policy`,session.token,'PUT',
+    try{await api(`/api/v1/tenants/${session.tenantId}/policy`,session.token,'PUT',
       {if_match_version:policy.version,record_mode:policy.record_mode,retention_days:policy.retention_days});session.refresh();}
     catch(err){session.notify((err as Error).message);}}
   async function simulate(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!policy)return;
     const data=new FormData(e.currentTarget);
     try{const result=await api<{hot_tb:string;monthly_usd_estimate:string}>(
-      `/api/tenants/${session.tenantId}/simulate`,session.token,'POST',
+      `/api/v1/tenants/${session.tenantId}/simulate`,session.token,'POST',
       {cameras:Number(data.get('cameras')),bitrate_mbps:Number(data.get('bitrate')),
         retention_days:policy.retention_days,record_mode:policy.record_mode,
         event_duty_cycle:Number(data.get('duty')),archive_tb:0,egress_tb:0});

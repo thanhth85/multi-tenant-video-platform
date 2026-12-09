@@ -9,7 +9,7 @@ export function Members({session}:{session:Session}) {
   const [members,setMembers]=useState<Member[]>([]);
   const [sites,setSites]=useState<Site[]>([]);
   useEffect(()=>{if(session.role!=='manager')return;let active=true;
-    const base='/api/tenants/'+session.tenantId;
+    const base='/api/v1/tenants/'+session.tenantId;
     void Promise.all([
       api<{members:Member[]}>(base+'/members',session.token),
       api<{sites:Site[]}>(base+'/sites',session.token)])
@@ -24,10 +24,10 @@ export function Members({session}:{session:Session}) {
       role:String(data.get('role')) as MemberGrant['role'],
       site_ids:data.getAll('site_ids').map(String)
     },sites.map(s=>s.id));
-      await api('/api/tenants/'+session.tenantId+'/members',session.token,'PUT',payload);
+      await api('/api/v1/tenants/'+session.tenantId+'/members',session.token,'PUT',payload);
       form.reset();session.refresh();}catch(err){session.notify((err as Error).message);}}
   async function remove(subject:string){
-    try{await api('/api/tenants/'+session.tenantId+'/members/'+encodeURIComponent(subject),session.token,'DELETE');
+    try{await api('/api/v1/tenants/'+session.tenantId+'/members/'+encodeURIComponent(subject),session.token,'DELETE');
       session.refresh();}catch(err){session.notify((err as Error).message);}}
   return <div className="page-flow"><div className="page-heading"><div><span className="eyebrow">TENANT CONSOLE</span>
     <h1>Members</h1><p>Delegate only sites assigned to you. A Platform Operator appoints site Managers.</p></div></div>

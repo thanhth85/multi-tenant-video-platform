@@ -6,7 +6,7 @@ function usePlatformData(token: string) {
   const [data,setData]=useState<Data>();const [error,setError]=useState('');
   const [revision,setRevision]=useState(0);
   useEffect(()=>{let active=true;
-    void api<Data>('/api/platform/overview?days=30',token)
+    void api<Data>('/api/v1/platform/overview?days=30',token)
       .then(result=>{if(active){setData(result);setError('');}})
       .catch(e=>{if(active)setError((e as Error).message);});
     return()=>{active=false;};},[token,revision]);
@@ -68,7 +68,7 @@ export function TenantDirectory({token}:{token:string}) {
   const [revision,setRevision]=useState(0);const limit=25;
   useEffect(()=>{let active=true;
     void api<{tenants:PlatformTenant[];total:number;as_of:string}>(
-      `/api/platform/tenants?limit=${limit}&offset=${page*limit}&q=${encodeURIComponent(search)}`,token)
+      `/api/v1/platform/tenants?limit=${limit}&offset=${page*limit}&q=${encodeURIComponent(search)}`,token)
       .then(result=>{if(active){setItems(result.tenants);setTotal(result.total);setAsOf(result.as_of);setError('');}})
       .catch(e=>{if(active)setError((e as Error).message);});
     return()=>{active=false;};},[token,page,search,revision]);

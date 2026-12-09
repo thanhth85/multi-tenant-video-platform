@@ -4,11 +4,11 @@ import type { Session } from '../../../../shared/types';
 export function Sites({session}:{session:Session}) {
   const [sites,setSites]=useState<{id:string;name:string}[]>([]);
   const [secret,setSecret]=useState('');
-  useEffect(() => {let active=true;void api<{sites:typeof sites}>(`/api/tenants/${session.tenantId}/sites`,session.token)
+  useEffect(() => {let active=true;void api<{sites:typeof sites}>(`/api/v1/tenants/${session.tenantId}/sites`,session.token)
     .then(x => {if(active)setSites(x.sites);}).catch(e=>session.notify(e.message));return()=>{active=false;};},
     [session.tenantId,session.token,session.revision]);
   async function enroll(id:string) {
-    try{const x=await api<{gateway_id:string;secret:string}>(`/api/tenants/${session.tenantId}/sites/${id}/gateways`,session.token,'POST');
+    try{const x=await api<{gateway_id:string;secret:string}>(`/api/v1/tenants/${session.tenantId}/sites/${id}/gateways`,session.token,'POST');
       setSecret(`${x.gateway_id}: ${x.secret}`);}
     catch(err){session.notify((err as Error).message);}}
   return <div className="page-flow"><div className="page-heading"><div><span className="eyebrow">TENANT CONSOLE</span>

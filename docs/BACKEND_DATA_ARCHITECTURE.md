@@ -1,6 +1,6 @@
 # Backend and database ownership — v0.4
 
-`backend/common` contains transaction-scoped pools, JWT verification, role helpers, input/error contract, plans/domain and route signing. Each deployable entrypoint imports only its routers: `backend.platform.app`, `backend.tenant.app`, `backend.media.app`, and the private `backend.tenant.private.provision`. The worker `backend.platform.jobs.dispatch` has **only CommonDB credentials**. Controller, recorder and operations use **only TenantDB worker credentials**.
+`backend/common` contains transaction-scoped pools, JWT verification, role helpers, input/error contract, plans/domain and route signing. Each deployable entrypoint imports only its routers: `backend.platform.app`, `backend.tenant.app`, `backend.media.app`, and the private `backend.workers.tenant_inbox.app`. The worker `backend.platform.jobs.dispatch` has **only CommonDB credentials**. Controller, recorder and operations use **only TenantDB worker credentials**.
 
 | Runtime | DB role | Allowed capability |
 | --- | --- | --- |

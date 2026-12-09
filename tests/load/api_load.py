@@ -5,7 +5,7 @@ p=argparse.ArgumentParser();p.add_argument('--requests',type=int,default=200);p.
 a=p.parse_args()
 if not 1<=a.requests<=100000 or not 1<=a.concurrency<=128:raise SystemExit('Invalid limits')
 base=os.environ.get('API_BASE','http://127.0.0.1:8002')
-url=base+'/api/tenants/11111111-1111-4111-8111-111111111111/cameras?limit=4'
+url=base+'/api/v1/tenants/11111111-1111-4111-8111-111111111111/cameras?limit=4'
 token=os.environ['ALICE_TOKEN']
 def work(_):
     start=time.monotonic()

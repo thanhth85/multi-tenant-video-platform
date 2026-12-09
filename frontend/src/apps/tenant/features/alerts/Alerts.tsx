@@ -6,15 +6,15 @@ type Alert={id:number;kind:string;detail:string;occurred_at:string;acknowledged_
 export function Alerts({session}:{session:Session}) {
   const [alerts,setAlerts]=useState<Alert[]>([]);
   useEffect(()=>{let active=true;
-    const load=()=>void api<{alerts:Alert[]}>(`/api/tenants/${session.tenantId}/alerts`,session.token)
+    const load=()=>void api<{alerts:Alert[]}>(`/api/v1/tenants/${session.tenantId}/alerts`,session.token)
       .then(x=>{if(active)setAlerts(x.alerts);}).catch(e=>{if(active)session.notify(e.message);});
     load();const timer=setInterval(load,10000);
     return()=>{active=false;clearInterval(timer);};},[session.tenantId,session.token,session.revision]);
-  async function ack(id:number){try{await api(`/api/tenants/${session.tenantId}/alerts/${id}/acknowledge`,
+  async function ack(id:number){try{await api(`/api/v1/tenants/${session.tenantId}/alerts/${id}/acknowledge`,
     session.token,'POST');session.refresh();}catch(e){session.notify((e as Error).message);}}
   async function trigger(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget;
     const camera=String(new FormData(form).get('camera_id')||'');const now=new Date();
-    try{await api(`/api/tenants/${session.tenantId}/recording-events`,session.token,'POST',
+    try{await api(`/api/v1/tenants/${session.tenantId}/recording-events`,session.token,'POST',
       {camera_id:camera,starts_at:new Date(now.getTime()-10000).toISOString(),
         ends_at:new Date(now.getTime()+30000).toISOString(),kind:'manual'});
       form.reset();session.notify('Event recording window submitted.');}

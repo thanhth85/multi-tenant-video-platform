@@ -7,10 +7,11 @@ from unittest.mock import patch
 from uuid import UUID
 from fastapi import HTTPException
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from backend.common import routes,settings
+from backend.shared.auth import route_grant as routes
+from backend.shared.config import settings
 from gateway.agent.detector import Detection
 from gateway.agent import site
-from backend.common.domain.camera import validate_rtsp_url
+from backend.tenant.domain.camera import validate_rtsp_url
 
 TENANT='11111111-1111-4111-8111-111111111111'
 CAMERA='10000000-0000-4000-8000-000000000005'

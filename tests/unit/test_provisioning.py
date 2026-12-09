@@ -2,18 +2,20 @@
 from pathlib import Path
 from contextlib import contextmanager
 from uuid import uuid4
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import httpx
 from types import SimpleNamespace
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-from backend.tenant.private.provision import app
-from backend.platform.jobs import dispatch
-from backend.common import settings
+from backend.workers.tenant_inbox.app import app
+from backend.workers import common_outbox as dispatch
+from backend.shared.config import settings
 
 root=Path(__file__).resolve().parents[2]
-common=(root/'backend/sql/common/schema.sql').read_text()
-tenant=(root/'backend/sql/tenant/schema.sql').read_text()
-functions=(root/'backend/sql/common/functions.sql').read_text()
+common=(root/'database/commondb/schema.sql').read_text()
+tenant=(root/'database/tenantdb/schema.sql').read_text()
+functions=(root/'database/commondb/functions.sql').read_text()
 compose=(root/'infra/compose/compose.yaml').read_text()
 assert 'CREATE TABLE IF NOT EXISTS cameras' not in common
 assert 'CREATE TABLE IF NOT EXISTS platform_users' not in tenant
@@ -36,8 +38,8 @@ payload={'tenant_id':str(uuid4()),'slug':'test-tenant','plan_code':'standard',
   'manager_subject':'oidc-subject','source_version':1,'camera_limit':1000,
   'max_retention_days':30,'hot_included_tb':'10','monthly_usd':'4000'}
 with patch.object(settings,'PROVISION_SECRET','test-secret'), \
-     patch('backend.tenant.private.provision.db.transaction',no_db), \
-     patch('backend.tenant.private.provision.db.one',return_value={'applied':True}) as query:
+     patch('backend.workers.tenant_inbox.app.db.transaction',no_db), \
+     patch('backend.workers.tenant_inbox.app.db.one',return_value={'applied':True}) as query:
     response=client.post('/internal/provision',headers={'X-Provision-Secret':'test-secret'},
        json={'event_id':str(uuid4()),'kind':'site.provision','payload':payload})
     assert response.status_code==200 and response.json()=={'applied':True}
