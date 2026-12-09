@@ -6,8 +6,9 @@ from unittest.mock import patch
 from uuid import UUID
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from fastapi import HTTPException
-from backend.api import platform, tenants
-from backend.security import TenantContext
+from backend.platform.api import platform
+from backend.tenant.api import tenants
+from backend.common.security import TenantContext
 
 a=UUID('11111111-1111-4111-8111-111111111111')
 own=UUID('20000000-0000-4000-8000-000000000001')

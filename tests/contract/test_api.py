@@ -3,10 +3,10 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from fastapi.testclient import TestClient
-from backend.platform_main import app as platform_app
-from backend.tenant_main import app as tenant_app
-from backend.media_main import app as media_app
-from backend.api.platform import platform_context
+from backend.platform.app import app as platform_app
+from backend.tenant.app import app as tenant_app
+from backend.media.app import app as media_app
+from backend.platform.api.platform import platform_context
 
 platform=TestClient(platform_app)
 tenant=TestClient(tenant_app)

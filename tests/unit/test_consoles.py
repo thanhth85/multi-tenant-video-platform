@@ -8,9 +8,10 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from fastapi import HTTPException
-from backend.api import cameras, platform
-from backend.security import TenantContext
-from backend.services.health import tenant_summary
+from backend.tenant.api import cameras
+from backend.platform.api import platform
+from backend.common.security import TenantContext
+from backend.common.services.health import tenant_summary
 
 TENANT='11111111-1111-4111-8111-111111111111'
 plan={'code':'standard','version':1,'camera_limit':1000,'max_retention_days':30,
@@ -34,7 +35,7 @@ site_rows=[{'site_id':None,'site_name':'Unassigned','registered':4,'online':3,
             'offline':0,'reconnecting':0,'unknown':1},
            {'site_id':'site','site_name':'Demo site','registered':1,'online':0,
             'offline':1,'reconnecting':0,'unknown':0}]
-with patch('backend.services.health.db.all_rows',return_value=site_rows):
+with patch('backend.common.services.health.db.all_rows',return_value=site_rows):
     result=tenant_summary(connection,TENANT)
     assert (result['registered'],result['online'],result['offline'],result['unknown'])==(5,3,1,1)
 

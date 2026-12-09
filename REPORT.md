@@ -1,88 +1,74 @@
-# Multi-Tenant Video Surveillance Platform — technical report v0.3
+# Technical report — Multi-Tenant Video Surveillance Platform v0.4
 
-**Review date:** 7 December 2026. **Scope:** phased A–E single-host development reference plus separate Platform/Tenant APIs and site-scoped roles. A live Compose stack, PostgreSQL migration of an existing volume and high-scale camera load **were not executed in this workspace**. The statements below distinguish code structure, offline checks and live gates.
+**Review date:** 8 December 2026. **Scope:** two-database CommonDB/TenantDB integration reference, two separate consoles/APIs, private provisioner, MediaMTX/FFmpeg path and existing recording/policy/quota pilot. Docker, live PostgreSQL and browser playback were unavailable in this workspace; no live success or resource measurement is claimed.
 
-## 1. Architecture and data path
+## 1. System structure and media path
 
-~~~mermaid
+```mermaid
 flowchart TB
-  PC["Platform Console"] --> PA["Platform API"]
-  PA -->|"audited functions"| PG["PostgreSQL RLS + metadata"]
-  TC["Tenant Console"] --> TA["Tenant API"]
-  TA --> PG
-  TA --> RL["Redis route limit"]
-  CAM["RTSP camera"] --> GW["Gateway FFmpeg"]
+  Site["RTSP site camera"] --> GW["Gateway FFmpeg"]
+  Files["Local demo files"] --> PUB["FFmpeg publishers"]
   GW --> MT["MediaMTX origin"]
-  MT -->|"WebRTC WHEP"| TC
-  MT -->|"private auth"| MA["Media API"]
-  GW --> MA
-  MA --> PG
-  MT --> REC["Recorder fMP4"]
-  REC --> OB["MinIO objects"]
-  REC --> PG
-~~~
+  PUB --> MT
+  MT -->|"WHEP / WebRTC"| Viewer["Tenant browser"]
+  MT -->|"fMP4 segments"| REC["Recorder"]
+  REC --> OBJ["MinIO objects"]
+  REC --> TD["TenantDB metadata"]
+```
 
-The site agent polls cameras for its site, reads RTSP and uses FFmpeg -c:v copy for a compatible 30 FPS 640×360 stream. A changed FPS/size uses FFmpeg fps/scale, libx264 and a new RTSP publication. The simulator is four separate file publishers plus one gateway-fed private RTSP fixture. MediaMTX terminates ingest, serves browser WHEP/WebRTC and writes local fMP4 segments. The recorder hashes completed files, uploads to MinIO, commits a PostgreSQL recording manifest and usage ledger, then applies retention. The browser closes peers when tiles disappear. The Tenant API checks signed WHEP route and site grants; the private Media API checks them again at MediaMTX authorization. Live bytes avoid the Python API; recorded MP4 byte ranges currently pass through the Tenant API.
+Gateway FFmpeg copies a compatible H.264 source. Changing FPS/resolution starts a camera-specific FFmpeg `fps/scale + libx264` variant, which decodes and re-encodes that channel. A site gateway is bounded to 16 channels in this Compose fixture; four separate file publishers are reproducible inputs. MediaMTX handles RTSP publish and WebRTC playback. Python handles OIDC, authorization, metadata, control and recording manifests; it does not decode all 32 streams into MJPEG. The recorder hashes and uploads completed segments, then commits a manifest and usage ledger. Live tiles clean up peers and tracks when hidden/unmounted; playback is a separate authorized segment path.
 
-### Separate runtime boundaries
+### Control and data authority
 
-| Runtime | Routes and database authority | Scaling characteristic |
+```mermaid
+flowchart TB
+  PA["Platform API"] --> C["CommonDB canonical tenants/sites"]
+  C --> O["Durable outbox"]
+  O --> D["Dispatcher"]
+  D --> P["Private Tenant provisioner"]
+  P --> I["TenantDB inbox + projections"]
+  TA["Tenant API + Media API"] --> I
+  I --> R["Timestamped report rollup"]
+  R --> D
+```
+
+CommonDB owns Platform Manager/Operator role codes, tenant assignments, canonical tenant/site IDs and plan version, operations, audit and report rollups. TenantDB owns a projection of tenant/site/plan identity and all Tenant Manager/Operator/Viewer/Billing grants, camera/media, recording, policy, usage, alert and invoice tables. They are **two PostgreSQL instances** with independent credentials and volumes; no cross-DB FK/SQL join/transaction exists. A Platform creation transaction stages canonical rows and outbox work; the private provisioner applies a typed, idempotent event to the TenantDB inbox. It acknowledges provisioning, then receives a separate activation event. Platform reports use rollups with a freshness timestamp. Platform API has no media tables; Tenant API cannot select Platform role tables. Provisioner has EXECUTE-only function grants, not direct table write. See [README database/API map](README.md#database-ownership-and-permissions).
+
+## 2. Core design decisions
+
+| Subject | Implemented choice | Known limit |
 | --- | --- | --- |
-| Platform API | Platform reporting/operator assignment/tenant and first site Manager creation; platform_api DB role executes guarded functions, no direct media-table SELECT | Low-QPS provisioning/reporting; aggregate query is presently expensive |
-| Tenant API | Tenant membership, sites/cameras, policy, quota, route, alerts, playback, invoice; tenant_api DB role subject/tenant context + forced RLS | Independently scale user/control requests; playback proxy consumes API I/O |
-| Private Media API | MediaMTX auth, gateway config/health, publisher heartbeat, metering; media_runtime DB role, no host port | Independently scale publisher/transport callbacks |
-| Media controller, gateway, recorder, operations | Independent long-running processes; worker role restricted to private network | Per-camera FFmpeg count and recorder/object PUT rate must be measured |
+| Concurrency | Independent API processes, per-site gateway/FFmpeg camera workers, separate media/controller/recorder/operations jobs | The single-host Compose topology is not 100-tenant capacity proof |
+| Per-tile FPS | Configuration revision triggers only one gateway channel restart; default copy path, changed FPS/size transcodes | Verify source codec/WebRTC compatibility, CPU and unaffected channel uptime on real sources |
+| State and fault handling | FFmpeg progress/watchdog and bounded backoff; camera health states/events; browser tile retry | RTSP connection or publisher process alone does not prove decoded browser frames |
+| Tenant provisioning | CommonDB outbox → private HTTP → TenantDB inbox; fail-closed projection while pending; operation ID and retry details | No atomic two-DB commit; worker health/lag and poison events require alerting and operator repair |
+| Auth | Distinct OIDC audiences, SQL-guarded Platform functions, TenantDB subject/site RLS, short WHEP route and MediaMTX recheck | A real Keycloak account must already exist; no identity provisioning/payment provider yet |
+| Plans and quota | Versioned plan snapshot, policy simulator, storage ledger, deterministic invoice preview and soft alerts | No hard storage reservation, late-event watermark, taxes, proration or actual payment settlement |
+| Reporting | Timestamped CommonDB rollups from TenantDB, assignment-filtered Platform read | Poll scans active cameras; large fleets need incremental/event-driven counters and freshness SLO |
+| Recovery | Two-DB backup/restore examples and replayable outbox/inbox | No automated old-data migration, dual-DB PITR or object-store/manifest reconciliation drill |
 
-OIDC token audiences are distinct: platform-web requests platform-api; tenant-web requests tenant-api. Platform Manager (code 1) sees all tenants and creates/assigns Platform Operators (code 2); an Operator sees only assigned tenants and can create a tenant/first site Manager. Tenant Manager (code 1) receives site grants, creates only Operator (2), Viewer (3) and Billing (4) with a subset of own sites. The assignment SQL functions check current DB subject inside a transaction, so a React navigation control is never an authority. Billing can view usage for granted sites, while invoice close/read and tenant-wide policy mutation require every site. A user holding a signed media route loses read access after their grant is revoked because the private callback rechecks the current grant.
+`tenant_apply_provision` rejects duplicate event IDs and conflicting tenant/site/plan identities. `platform_outbox` leases a pending event, retries HTTP with capped backoff, and retains an operation error after repeated failure. If an acknowledgement is lost after TenantDB commits, the same event ID returns as already applied, then CommonDB advances. Tenant requests require an `active` local projection. The UI polls the operation and labels stale report telemetry. One-way report rollups do not grant the Platform API camera table access.
 
-PostgreSQL uses a single cluster and separate least-privilege roles. Platform functions execute as the bootstrap owner after checking platform_users/assignments and append platform_audit_events; the tenant DB role has no direct access to those tables. Tenant/site RLS filters cameras, site list, events, recording manifests and media assignment. The media DB role handles the private ingest side; platform_worker retains BYPASSRLS only for separate jobs. This is a development role layout, not a tested production network/secret deployment. Keycloak accounts are created in the demo realm fixture; permission APIs attach existing OIDC subject IDs rather than provisioning accounts via the Keycloak Admin API.
+## 3. Tests and measured outcomes
 
-For route-level schema/table mapping and shared request/response contract, see [README](README.md#public-and-private-api-map). The source structure is described in [backend boundaries](docs/BACKEND_DATA_ARCHITECTURE.md) and [React modules](docs/FRONTEND_ARCHITECTURE.md).
-
-## 2. Core design choices and explicit limits
-
-| Topic | Implemented behavior | Remaining gate |
+| Evidence | Result here | Live acceptance gate |
 | --- | --- | --- |
-| Concurrency | One gateway FFmpeg process per configured site source, capped at 16 in Compose; worker processes and APIs separated | A 100,000–500,000-camera fleet requires sharding/edge placement, not this gateway process model |
-| FPS / decoding | Copy at default-compatible profile; FPS/size change decodes and re-encodes that camera, then increments config_revision and restarts its worker | Copy is only possible when source codec/profile fits WebRTC clients; test source codecs and measured CPU |
-| Browser live | 1/4/9/16 visible WebRTC tiles, tile-local retry and explicit peer/track cleanup | No adaptive sub-stream/main-stream switching, PTZ, measured glass-to-glass latency or browser 16-tile soak |
-| Health state | FFmpeg progress heartbeat, connected/disconnected/reconnecting/decoder_stalled, eight-second watchdog/backoff; source reports stale after 12 seconds | A live source report does not prove browser decoding; inject RTSP, FFmpeg and browser faults separately |
-| Hot settings | Camera revision and site gateway poll change just that camera | Live validation must verify the other camera process PIDs/uptimes do not change |
-| Reporting | Manager global versus assigned Operator tenant stats; per-site RLS for Tenant data | platform_tenant_stats currently scans/aggregates all cameras on request; rollups and p95 query budget needed |
-| Policy/quota | Plan camera limit, versioned recording policy, storage ledger and advisory thresholds | No hard storage reservation, late-event billing watermark, effective-date plan changes or tax/proration |
-| Recording | Completed fMP4 checksum/manifest, object upload, legal hold and retention | Site video spool, object/manifest repair and tiered archive are not production complete |
-| Monitoring | Prometheus for three APIs, MediaMTX, gateway, recorder, controller and operations | Alert routing/incident ownership, real workload dashboards and SLO measurements need live runs |
-| Secret/recovery | Separate DB passwords, short-lived media routes, site-local RTSP secrets, backup/restore scripts | TLS, workload identity, secret manager, PITR, object replication and recovery drill |
+| Python unit/contract scripts for OIDC, camera scope, role delegation, console routing and private provisioning envelope | PASS after changes | Rerun with pinned image/Python version |
+| Python compile, SQL parser, YAML parser | PASS (syntax/graph only) | Bootstrap both fresh PostgreSQL instances and inspect SQL grants |
+| React/TypeScript/Vite builds | Platform and Tenant PASS separately | Browser login, 4/16 visible WebRTC peers, unmount/reconnect and stale report UI |
+| TenantDB RLS, PlatformDB privilege, provisioner function-only role | Scripted, **not run live here** | Run three DB privilege scripts inside their containers |
+| Outbox replay, cross-DB failure window, initial Manager access | Scripted, **not run live here** | Create a tenant via 202 API, interrupt/restart dispatcher, poll active; check no early access |
+| Concurrent streams/FPS, glass-to-glass latency, CPU/GPU/RSS/network, storage PUT rate | **No new numerical measurement** | Run 4/16/32 sources and viewers, record per-channel FPS/latency and process metrics |
+| Existing-volume cutover and object restore | **Not executed** | Rehearse [data-preserving cutover](docs/MIGRATION_TWO_DATABASES.md) on backups |
 
-### State and failure handling
+A past screenshot or `connected` status is not a measured WebRTC frame latency. For a scale exercise use the camera source, viewer and recording duty cycle as separate load dimensions. At 2 Mbps, 100,000–500,000 cameras continuously transmitting generate 200–1,000 Gbps and 2.16–10.8 PB of video per day **before** replication/egress. Ten-second segments at 500,000 continuously recorded cameras imply ~50,000 objects/s. These are arithmetic estimates, not tested capacity. The likely first bottleneck at 8→80 depends on transcode CPU, MediaMTX NIC/buffers, recorder/object PUTs, then browser decoder limits. At 100,000+ cameras the per-process/per-poll model and full-scan rollups need sharding, aggregation and an explicit capacity budget.
 
-1. Gateway sees FFmpeg exit or no advancing output for eight seconds, reports failure, terminates the process and retries with capped exponential backoff. MediaMTX path status and browser playback state remain separate signals.
-2. A DB/Redis outage fails new authorization or route issuance; it must not silently grant media. Existing media sessions need revocation/expiry testing under network partitions.
-3. Recorder upload is deterministic/idempotent at manifest and ledger level. An outage leaves completed local segments pending; the shared volume can fill up. Object/manifest inventory reconciliation is still required.
-4. Controller lease expires after node loss and route issuance stops. Epoch fencing at publisher/recorder and real multi-origin failover remain a staging gate.
-5. Increasing RSS is only a symptom; compare process RSS across stable workloads after restarts and investigate child processes and allocations before asserting a memory leak.
+## 4. Operations and rollout sequence
 
-## 3. Evidence and measurement table
+1. Start fresh development CommonDB and TenantDB, ensure bootstrap/seed complete, test each runtime role and separate OIDC audiences. Keep prior volumes intact; no implicit migration.
+2. Create an assigned Platform Operator, tenant and first site Manager. Verify `202 → provisioning → active`, retry same inbox event and withhold Tenant access while pending. Stop the provisioner for 15 seconds and check outbox attempt/error, then restart.
+3. Test two tenants and multiple sites: site Manager sees only assigned video, Viewer cannot write, Billing cannot view video; revoke a site grant and retest an already issued WHEP route.
+4. Inject source drop, decoder stall, MediaMTX/network fault, MinIO/DB outage and one-camera FPS change. Collect event history, worker logs, retry counter, PID/uptime, browser decoded frames, object checksum and ledger replay.
+5. Rehearse independent DB backups/restores, report rollup reconciliation, object inventory and pending outbox replay. Add PITR, isolation policy, secret rotation and evidence for SLO. Then measure source/viewer/recording scale separately before production claims.
 
-| Check / metric | Result in this workspace | What to run for acceptance |
-| --- | --- | --- |
-| API router separation, shared errors and strict input validation | Offline contract script PASS; Camera create requires site_id in Pydantic | Test each service with actual OIDC audiences in Compose |
-| Tenant delegated site restriction and Platform Manager-only creation | Offline unit script PASS for forbidden site/role requests | Live PostgreSQL RLS and cross-site media callback test |
-| Existing unit/contract source checks | PASS after code changes | Repeat on target Python 3.12/Docker versions |
-| React/TypeScript builds | Tenant and Platform Vite build commands PASS, with separate console entry bundles | Browser login, tenant switch and WebRTC mount/unmount |
-| SQL syntax and Compose YAML | pglast parses schema/functions; YAML parses | Run db-bootstrap and both DB-privilege scripts on PostgreSQL 17.6 |
-| Number of simultaneous live streams / FPS / glass-to-glass latency | **Not measured here** | Run 4/16/32 live sources, measure per-camera FPS/latency and browser decode |
-| CPU, GPU, RSS, NIC, object PUT/second | **Not measured here** | Capture Prometheus, host/process RSS, FFmpeg CPU, NIC and storage request rates |
-| Source interruption, hot reload, old-volume migration | Harness/code supplied; **not executed here** | Run 15-second outage and one-camera FPS change; rehearse upgrade on copied DB volume |
-
-At 2 Mbps 24/7, 100,000–500,000 cameras imply approximately 200–1,000 Gbps and 2.16–10.8 PB of source video each day before replicas/egress. This is arithmetic, not measured capacity. Ten-second segments at 500,000 continuously recording cameras imply ~50,000 completed segment objects per second. For 8→80 streams, the first bottleneck depends on codec and topology: FFmpeg CPU when transcoding, media origin network/buffers when copying, recorder/object writes, and browser decoder limits at 9/16 visible tiles. Measure each independently; the present Python process-per-camera and local spool architecture cannot establish 500,000-camera capacity.
-
-## 4. Rollout and acceptance sequence
-
-1. Bootstrap a fresh Compose project. Confirm separate service ports, DB logins, OIDC audiences and that a Platform token cannot reach tenant routes and vice versa. Run the tenant/site RLS scripts on real PostgreSQL.
-2. Use two tenants and two sites within demo-a to prove Manager/Operator assignment, a site Manager denied from file cameras, Viewer denied from the restricted camera, and Billing denied from video. Revoke a grant and immediately retest a prior WHEP token.
-3. Run gateway source/decoder faults, route credential expiry, recorder/MinIO outage, policy version update and invoice replay. Preserve timestamps, response request IDs, alerts and measured process RSS.
-4. Only after live evidence, add rollup tables, DB query plans and pool budgets, multi-node origin epoch fencing, bounded site video spool, storage inventory reconciliation, TLS/mTLS, secret management, backups and tested restores.
-5. Scale source count, live viewers and recording duty cycle separately with repeatable measurements before setting hardware sizing or commercial SLO.
-
-The user journey and executable commands are in [README](README.md). Production gates and pricing assumptions are in [deployment tests](docs/DEPLOYMENT_TEST_PLAN.md), [SLO](docs/SLO.md) and [capacity/pricing](docs/CAPACITY_AND_PRICING.md). The [AI usage log](docs/AI_USAGE.md) records assistance and verification boundaries.
+The [README](README.md) contains exact launch and test commands. [Backend ownership](docs/BACKEND_DATA_ARCHITECTURE.md), [React layout](docs/FRONTEND_ARCHITECTURE.md), [deployment tests](docs/DEPLOYMENT_TEST_PLAN.md), [capacity/pricing](docs/CAPACITY_AND_PRICING.md) and [AI usage](docs/AI_USAGE.md) provide additional detail.

@@ -1,0 +1,7 @@
+# ADR 0002 — CommonDB authority and TenantDB detail
+
+Status: accepted for v0.4 development reference, 8 December 2026. Supersedes the single-database interpretation of ADR 0001 while retaining its media/control split.
+
+CommonDB owns Platform roles/assignments, tenant/site identity and plan version; TenantDB owns the access/media/recording/billing detail and read-only tenant/site/plan projections. Two PostgreSQL instances share the Compose network but have independent logins and volumes. No distributed SQL transaction, FK or cross-database join is allowed. The Platform API executes audited SQL functions and the Tenant API enforces tenant/site RLS. A private, execute-only Tenant provisioner applies outbox events idempotently and activates staged projections after acknowledgement. A CommonDB dispatcher polls TenantDB rollups over authenticated private HTTP. Stale reports must be labeled, not passed off as current health.
+
+This increases failure modes: provisioning can lag, split-brain copies can disagree and backups are not atomic across databases. Mitigations are operation IDs, status, event IDs/inbox, retry leases, audit, fail-closed reads, restore reconciliation and a controlled cutover. For 100,000+ cameras, replace polling full-table rollups with incremental event-driven aggregation and isolate TenantDB shards by an explicit registry/placement plan. A tested data migration, PITR, secret management and network policy are required before production.
