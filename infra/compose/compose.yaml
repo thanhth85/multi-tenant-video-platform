@@ -7,7 +7,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
-      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME: http://127.0.0.1:8080
     volumes:
     - ./keycloak:/opt/keycloak/data/import:ro
     ports:
@@ -25,7 +25,7 @@ services:
     - '8000'
     environment:
       DATABASE_URL: postgresql://platform_api:${DB_PLATFORM_PASSWORD:?set DB_PLATFORM_PASSWORD in .env}@common-postgres:5432/common
-      OIDC_ISSUER: http://localhost:8080/realms/orbro-platform
+      OIDC_ISSUER: http://127.0.0.1:8080/realms/orbro-platform
       OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
       OIDC_AUDIENCE: platform-api
       OIDC_CLIENT_ID: platform-web
@@ -50,7 +50,7 @@ services:
     - '8000'
     environment:
       DATABASE_URL: postgresql://tenant_api:${DB_TENANT_PASSWORD:?set DB_TENANT_PASSWORD in .env}@tenant-postgres:5432/tenant
-      OIDC_ISSUER: http://localhost:8080/realms/orbro-platform
+      OIDC_ISSUER: http://127.0.0.1:8080/realms/orbro-platform
       OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
       OIDC_AUDIENCE: tenant-api
       OIDC_CLIENT_ID: tenant-web
@@ -84,7 +84,7 @@ services:
     - '8000'
     environment:
       DATABASE_URL: postgresql://media_runtime:${DB_MEDIA_PASSWORD:?set DB_MEDIA_PASSWORD in .env}@tenant-postgres:5432/tenant
-      OIDC_ISSUER: http://localhost:8080/realms/orbro-platform
+      OIDC_ISSUER: http://127.0.0.1:8080/realms/orbro-platform
       OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
       OIDC_AUDIENCE: tenant-api
       ROUTE_SIGNING_SECRET: ${ROUTE_SIGNING_SECRET:?set ROUTE_SIGNING_SECRET in .env}
