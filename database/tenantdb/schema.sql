@@ -398,8 +398,8 @@ CREATE POLICY tenant_isolation ON audit_events USING
 CREATE TABLE IF NOT EXISTS provision_inbox (
   event_id uuid PRIMARY KEY, kind text NOT NULL, payload_hash bytea NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()
 );
-GRANT CONNECT ON DATABASE tenant TO platform_api,tenant_api,media_runtime,tenant_worker;
-GRANT USAGE ON SCHEMA public TO platform_api,tenant_api,media_runtime,tenant_worker;
+GRANT CONNECT ON DATABASE tenant TO tenant_api,media_runtime,tenant_worker;
+GRANT USAGE ON SCHEMA public TO tenant_api,media_runtime,tenant_worker;
 GRANT SELECT ON plans,tenants,tenant_memberships,tenant_site_grants,tenant_policies TO tenant_api;
 GRANT INSERT,UPDATE,DELETE ON tenant_memberships TO tenant_api;
 GRANT INSERT,DELETE ON tenant_site_grants TO tenant_api;
