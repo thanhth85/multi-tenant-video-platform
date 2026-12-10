@@ -1,6 +1,6 @@
 # Multi-Tenant Video Surveillance Platform — v0.4
 
-A single-host **development and integration reference**. Platform Console and Tenant Console are separate React builds and FastAPI processes. CommonDB owns Platform identities/assignments and canonical tenant/site metadata; TenantDB owns tenant access, cameras, media metadata, policy, usage, recordings and invoices. MediaMTX/FFmpeg carry video outside Python. This is not a measured 100-tenant / 100,000–500,000-camera deployment. See [REPORT.md](REPORT.md) for evidence and limits. Design notes: [database](docs/database/DATABASE_DESIGN.md), [backend](docs/backend/BACKEND_STRUCTURE.md), [frontend](docs/frontend/FRONTEND_STRUCTURE.md), [environments](docs/deploy/ENVIRONMENTS_AND_DOCKER.md).
+A single-host **development and integration reference**. Platform Console and Tenant Console are separate React builds and FastAPI processes. CommonDB owns Platform identities/assignments and canonical tenant/site metadata; TenantDB owns tenant access, cameras, media metadata, policy, usage, recordings and invoices. MediaMTX/FFmpeg carry video outside Python. This is not a measured 100-tenant / 100,000–500,000-camera deployment. See [REPORT.md](REPORT.md) for evidence and limits. Design notes: [database ERD and physical schema](docs/database/DATABASE_DESIGN.md), [backend](docs/backend/BACKEND_STRUCTURE.md), [frontend](docs/frontend/FRONTEND_STRUCTURE.md), [environments](docs/deploy/ENVIRONMENTS_AND_DOCKER.md).
 
 ## Architecture
 
@@ -58,6 +58,8 @@ The Compose databases share a private container network, have distinct named vol
 The shared TypeScript `request(area, path, token, method, body)` denies cross-console path prefixes; each app imports its own `apps/*/api` adapter. Backend `InputModel` rejects unknown fields, validates types/lengths, and emits shared `error.code/message/fields`, `request_id` and `X-Request-ID`. UI validation helps forms; JWT, SQL functions and RLS enforce access. Success payloads remain route-specific DTOs.
 
 ## Database ownership and permissions
+
+Logical ERD, physical columns, and the normalized table catalog are in [Database design](docs/database/DATABASE_DESIGN.md): [CommonDB and TenantDB ERD](docs/database/DATABASE_DESIGN.md#logical-erd), [physical schema](docs/database/DATABASE_DESIGN.md#physical-schema), and [table catalog](docs/database/DATABASE_DESIGN.md#table-catalog).
 
 | Database | Authoritative tables | Important functions and access |
 | --- | --- | --- |
