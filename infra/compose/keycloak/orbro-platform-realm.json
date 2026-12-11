@@ -1,6 +1,7 @@
 {
   "realm": "orbro-platform",
   "enabled": true,
+  "accessTokenLifespan": 3600,
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
   "clients": [

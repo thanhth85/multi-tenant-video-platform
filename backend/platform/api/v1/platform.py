@@ -12,6 +12,7 @@ from backend.platform.infrastructure.oidc_admin.client import (
     AdminNotConfigured, IdentityExists, IdentityRejected, admin as identity_admin,
 )
 from backend.shared import db
+from backend.shared.auth.directory import DirectoryUnavailable, list_logins
 from backend.shared.config import settings
 from backend.shared.contracts.base import InputModel
 from backend.shared.auth.oidc import principal
@@ -102,11 +103,34 @@ def create_operator(payload: OperatorInput, context=Depends(platform_context)):
     except UniqueViolation as exc:
         raise HTTPException(409, 'Operator already exists') from exc
 
+def _login_names():
+    try:
+        return {row['subject']: row['username'] for row in list_logins()}
+    except DirectoryUnavailable:
+        return {}
+
+@router.get('/api/v1/platform/directory')
+def directory(context=Depends(platform_context)):
+    conn, _role = context
+    try:
+        logins = list_logins()
+    except DirectoryUnavailable as exc:
+        raise HTTPException(503, 'Login directory is unavailable') from exc
+    rows = db.all_rows(conn, 'SELECT id, slug FROM platform_tenant_stats()')
+    return {'logins': logins, 'tenants': [{'id': row['id'], 'slug': row['slug']} for row in rows]}
+
 @router.get('/api/v1/platform/operators')
 def operators(context=Depends(platform_context)):
     conn, role = context
     if role != 1: raise HTTPException(403, 'Platform Manager required')
-    return {'operators': db.all_rows(conn, 'SELECT * FROM platform_list_operators()')}
+    names = _login_names()
+    slugs = {row['id']: row['slug'] for row in db.all_rows(conn, 'SELECT id, slug FROM platform_tenant_stats()')}
+    operators_rows = []
+    for row in db.all_rows(conn, 'SELECT * FROM platform_list_operators()'):
+        operators_rows.append({**row, 'username': names.get(row['subject'], 'unknown login'),
+            'tenants': [{'id': tenant_id, 'slug': slugs.get(tenant_id, 'unknown tenant')}
+                        for tenant_id in row['tenant_ids']]})
+    return {'operators': operators_rows}
 
 @router.put('/api/v1/platform/operators/{subject}/tenants/{tenant_id}')
 def assign_tenant(subject: str, tenant_id: UUID, context=Depends(platform_context)):

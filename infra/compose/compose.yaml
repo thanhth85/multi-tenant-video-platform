@@ -29,6 +29,10 @@ services:
       OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
       OIDC_AUDIENCE: platform-api
       OIDC_CLIENT_ID: platform-web
+      OIDC_ADMIN_BASE_URL: http://keycloak:8080
+      OIDC_ADMIN_REALM: orbro-platform
+      OIDC_ADMIN_USERNAME: admin
+      OIDC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
     ports:
     - 127.0.0.1:8001:8000
     depends_on:
@@ -54,6 +58,10 @@ services:
       OIDC_JWKS_URL: http://keycloak:8080/realms/orbro-platform/protocol/openid-connect/certs
       OIDC_AUDIENCE: tenant-api
       OIDC_CLIENT_ID: tenant-web
+      OIDC_ADMIN_BASE_URL: http://keycloak:8080
+      OIDC_ADMIN_REALM: orbro-platform
+      OIDC_ADMIN_USERNAME: admin
+      OIDC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
       PUBLIC_WHEP_BASE: http://127.0.0.1:8889
       MTX_API_URL: http://mediamtx:9997
       ROUTE_SIGNING_SECRET: ${ROUTE_SIGNING_SECRET:?set ROUTE_SIGNING_SECRET in .env}

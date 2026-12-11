@@ -15,7 +15,15 @@ export async function beginLogin(config: Config): Promise<void> {
   location.assign(url.href);
 }
 
-export async function completeLogin(config: Config): Promise<string | null> {
+export type AccessSession = { accessToken: string; refreshToken: string; expiresAt: number };
+
+function sessionFrom(result: { access_token: string; refresh_token?: string; expires_in?: number },
+  previousRefresh = ''): AccessSession {
+  return { accessToken: result.access_token, refreshToken: result.refresh_token || previousRefresh,
+    expiresAt: Date.now() + (result.expires_in ?? 300) * 1000 };
+}
+
+export async function completeLogin(config: Config): Promise<AccessSession | null> {
   const params = new URLSearchParams(location.search);
   if (params.has('error')) throw new Error(`Identity provider: ${params.get('error')}`);
   if (!params.has('code')) return null;
@@ -30,6 +38,15 @@ export async function completeLogin(config: Config): Promise<string | null> {
       redirect_uri: `${location.origin}/`, code: params.get('code')!, code_verifier: verifier }),
   });
   if (!response.ok) throw new Error('OIDC token exchange failed');
-  const result = await response.json() as { access_token: string };
-  return result.access_token; // In-memory only. Reauthenticate after reload or expiry.
+  return sessionFrom(await response.json());
+}
+
+export async function refreshAccess(config: Config, refreshToken: string): Promise<AccessSession> {
+  const response = await fetch(`${config.issuer}/protocol/openid-connect/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: config.client_id,
+      refresh_token: refreshToken }),
+  });
+  if (!response.ok) throw new Error('Sign-in expired. Sign in again.');
+  return sessionFrom(await response.json(), refreshToken);
 }

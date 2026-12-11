@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
 from backend.shared import db
+from backend.shared.auth.directory import DirectoryUnavailable, list_logins
 from backend.tenant.infrastructure.tenantdb.audit import record
 from backend.shared.contracts.base import InputModel
 from backend.tenant.api.v1.dependencies import TenantContext, tenant_context, require_role
@@ -31,7 +32,20 @@ def members(ctx: TenantContext=Depends(tenant_context)):
         FROM tenant_memberships m LEFT JOIN tenant_site_grants g
           ON g.tenant_id=m.tenant_id AND g.subject=m.subject
         WHERE m.tenant_id=%s GROUP BY m.subject,m.role ORDER BY m.subject''',(ctx.tenant_id,))
-    return {'members':[{**row,'role':TENANT_ROLES[row['role']]} for row in rows]}
+    try:
+        names = {row['subject']: row['username'] for row in list_logins()}
+    except DirectoryUnavailable:
+        names = {}
+    return {'members':[{**row,'role':TENANT_ROLES[row['role']],
+        'username': names.get(row['subject'], 'unknown login')} for row in rows]}
+
+@router.get('/api/v1/tenants/{tenant_id}/logins')
+def logins(ctx: TenantContext=Depends(tenant_context)):
+    require_role(ctx,'manager')
+    try:
+        return {'logins': list_logins()}
+    except DirectoryUnavailable as exc:
+        raise HTTPException(503, 'Login directory is unavailable') from exc
 
 @router.put('/api/v1/tenants/{tenant_id}/members')
 def put_member(payload:MemberInput,ctx:TenantContext=Depends(tenant_context)):
