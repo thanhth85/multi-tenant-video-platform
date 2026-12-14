@@ -17,7 +17,7 @@ export async function beginLogin(config: Config): Promise<void> {
 
 export type AccessSession = { accessToken: string; refreshToken: string; expiresAt: number };
 
-function sessionFrom(result: { access_token: string; refresh_token?: string; expires_in?: number },
+export function sessionFromToken(result: { access_token: string; refresh_token?: string; expires_in?: number },
   previousRefresh = ''): AccessSession {
   return { accessToken: result.access_token, refreshToken: result.refresh_token || previousRefresh,
     expiresAt: Date.now() + (result.expires_in ?? 300) * 1000 };
@@ -38,7 +38,7 @@ export async function completeLogin(config: Config): Promise<AccessSession | nul
       redirect_uri: `${location.origin}/`, code: params.get('code')!, code_verifier: verifier }),
   });
   if (!response.ok) throw new Error('OIDC token exchange failed');
-  return sessionFrom(await response.json());
+  return sessionFromToken(await response.json());
 }
 
 export async function refreshAccess(config: Config, refreshToken: string): Promise<AccessSession> {
@@ -48,5 +48,5 @@ export async function refreshAccess(config: Config, refreshToken: string): Promi
       refresh_token: refreshToken }),
   });
   if (!response.ok) throw new Error('Sign-in expired. Sign in again.');
-  return sessionFrom(await response.json(), refreshToken);
+  return sessionFromToken(await response.json(), refreshToken);
 }

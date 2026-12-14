@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { request, type Config, type Identity } from '../api/client';
 import { parseConfig, parseIdentity } from '../api/validate';
-import { completeLogin, refreshAccess, type AccessSession } from './auth';
+import { completeLogin, refreshAccess, sessionFromToken, type AccessSession } from './auth';
 
 export function useConsoleSession(area:'platform'|'tenant') {
   const [config,setConfig]=useState<Config>();
@@ -35,7 +35,29 @@ export function useConsoleSession(area:'platform'|'tenant') {
     }, wait);
     return()=>{active=false;window.clearTimeout(timer);};
   },[config,session]);
+  async function signIn(login: string, password: string) {
+    const name = login.trim();
+    if (!name || !password) { setMessage('Enter a username or email and a password.'); return; }
+    setMessage('Signing in…');
+    try {
+      const prefix = '/api/v1/' + area;
+      const response = await fetch(prefix + '/login', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: name, password }) });
+      const data = await response.json().catch(() => ({})) as { error?: { message?: string }; access_token?: string;
+        refresh_token?: string; expires_in?: number };
+      const accessToken = data.access_token;
+      if (!response.ok || !accessToken) {
+        const requestId = response.headers.get('X-Request-ID');
+        throw new Error((data.error?.message || `HTTP ${response.status}`) + (requestId ? ` [request ${requestId}]` : ''));
+      }
+      const access = sessionFromToken({ access_token: accessToken, refresh_token: data.refresh_token, expires_in: data.expires_in });
+      const me = parseIdentity(await request<unknown>(area, prefix + '/me', access.accessToken), area);
+      setSession(access); setIdentity(me); setMessage('');
+    } catch (error) {
+      setSession(undefined); setIdentity(undefined); setMessage((error as Error).message);
+    }
+  }
   function signOut(){setSession(undefined);setIdentity(undefined);
     setMessage('Signed out locally. Sign in again to refresh the session.');}
-  return {config,token:session?.accessToken||'',identity,message,setMessage,signOut};
+  return {config,token:session?.accessToken||'',identity,message,setMessage,signIn,signOut};
 }

@@ -32,7 +32,7 @@ def acknowledge(conn, row):
         if row['kind']=='site.provision':
             conn.execute('''INSERT INTO platform_outbox(operation_id,kind,payload)
                 VALUES(%s,'site.activate',%s)''', (row['operation_id'], row['payload']))
-        elif row['kind']=='subscription.change':
+        elif row['kind'] in ('subscription.change', 'account.status'):
             conn.execute('''UPDATE platform_operations SET status='active',last_error=NULL,
               attempts=%s,updated_at=now() WHERE id=%s''', (row['attempts']+1,row['operation_id']))
         else:

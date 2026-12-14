@@ -23,6 +23,18 @@ INSERT INTO tenant_memberships(tenant_id,subject,role) VALUES
  ('11111111-1111-4111-8111-111111111111','ffffffff-ffff-4fff-8fff-ffffffffffff',4),
  ('11111111-1111-4111-8111-111111111111','77777777-7777-4777-8777-777777777777',1)
 ON CONFLICT DO NOTHING;
+UPDATE tenant_memberships SET username='alice', email='alice@example.com', status=1
+  WHERE tenant_id='11111111-1111-4111-8111-111111111111' AND subject='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+UPDATE tenant_memberships SET username='bob', email='bob@example.com', status=1
+  WHERE tenant_id='22222222-2222-4222-8222-222222222222' AND subject='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+UPDATE tenant_memberships SET username='operator', email='operator@example.com', status=1
+  WHERE tenant_id='11111111-1111-4111-8111-111111111111' AND subject='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+UPDATE tenant_memberships SET username='viewer', email='viewer@example.com', status=1
+  WHERE tenant_id='11111111-1111-4111-8111-111111111111' AND subject='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+UPDATE tenant_memberships SET username='billing', email='billing@example.com', status=1
+  WHERE tenant_id='11111111-1111-4111-8111-111111111111' AND subject='ffffffff-ffff-4fff-8fff-ffffffffffff';
+UPDATE tenant_memberships SET username='site-manager', email='site-manager@example.com', status=1
+  WHERE tenant_id='11111111-1111-4111-8111-111111111111' AND subject='77777777-7777-4777-8777-777777777777';
 INSERT INTO tenant_site_grants(tenant_id,subject,site_id,granted_by) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   '20000000-0000-4000-8000-000000000001','bootstrap'),

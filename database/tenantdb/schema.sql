@@ -23,15 +23,35 @@ CREATE TABLE IF NOT EXISTS tenant_memberships (
   role smallint NOT NULL CHECK (role IN (1,2,3,4)),
   PRIMARY KEY (tenant_id,subject)
 );
+ALTER TABLE tenant_memberships ADD COLUMN IF NOT EXISTS username text;
+ALTER TABLE tenant_memberships ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE tenant_memberships ADD COLUMN IF NOT EXISTS status smallint NOT NULL DEFAULT 1;
+ALTER TABLE tenant_memberships DROP CONSTRAINT IF EXISTS tenant_memberships_status_check;
+ALTER TABLE tenant_memberships ADD CONSTRAINT tenant_memberships_status_check CHECK (status IN (1,2,3,-1));
+DROP INDEX IF EXISTS tenant_memberships_username_uidx;
+CREATE UNIQUE INDEX tenant_memberships_username_uidx
+  ON tenant_memberships (tenant_id, lower(username)) WHERE username IS NOT NULL AND status <> -1;
 -- Tenant roles: 1 Manager, 2 Operator, 3 Viewer, 4 Billing.
 CREATE INDEX IF NOT EXISTS tenant_memberships_subject_idx ON tenant_memberships(subject);
 CREATE OR REPLACE FUNCTION tenant_is_admin(check_tenant uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
   SELECT EXISTS(SELECT 1 FROM public.tenant_memberships
-    WHERE tenant_id=check_tenant AND subject=current_setting('app.subject',true) AND role=1)
+    WHERE tenant_id=check_tenant AND subject=current_setting('app.subject',true) AND role=1 AND status=1)
 $$;
 REVOKE ALL ON FUNCTION tenant_is_admin(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION tenant_is_admin(uuid) TO tenant_api;
+CREATE OR REPLACE FUNCTION tenant_account_for_login(login text)
+RETURNS TABLE(subject text, username text, email text, status smallint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+  SELECT m.subject, min(m.username), min(m.email),
+    CASE WHEN bool_or(m.status=1) THEN 1::smallint ELSE min(m.status) END
+  FROM public.tenant_memberships m
+  WHERE m.status<>-1 AND (lower(m.username)=lower(btrim(login))
+    OR (m.email IS NOT NULL AND lower(m.email)=lower(btrim(login))))
+  GROUP BY m.subject
+$$;
+REVOKE ALL ON FUNCTION tenant_account_for_login(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION tenant_account_for_login(text) TO tenant_api;
 CREATE TABLE IF NOT EXISTS sites (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL REFERENCES tenants(id),
   name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
@@ -432,11 +452,29 @@ CREATE OR REPLACE FUNCTION tenant_apply_provision(p_event_id uuid, p_kind text, 
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE tid uuid; sid uuid; source_rev bigint; member_role smallint;
 BEGIN
-  IF p_kind NOT IN ('site.provision','site.activate','subscription.change') THEN
+  IF p_kind NOT IN ('site.provision','site.activate','subscription.change','account.status') THEN
     RAISE EXCEPTION 'Invalid event' USING ERRCODE='22023';
   END IF;
   tid:=(p_payload->>'tenant_id')::uuid;
   IF tid IS NULL THEN RAISE EXCEPTION 'Missing identity' USING ERRCODE='22023'; END IF;
+  IF p_kind='account.status' THEN
+    INSERT INTO public.provision_inbox(event_id,kind,payload_hash)
+      VALUES(p_event_id,p_kind,digest(p_payload::text,'sha256')) ON CONFLICT DO NOTHING;
+    IF NOT FOUND THEN RETURN false; END IF;
+    SELECT m.role INTO member_role FROM public.tenant_memberships m
+      WHERE m.tenant_id=tid AND m.subject=p_payload->>'manager_subject';
+    IF member_role IS NOT NULL AND member_role<>1 THEN
+      RAISE EXCEPTION 'Subject has another role' USING ERRCODE='23505';
+    END IF;
+    INSERT INTO public.tenant_memberships(tenant_id,subject,role,username,email,status)
+      VALUES(tid,p_payload->>'manager_subject',1,NULLIF(p_payload->>'username',''),
+        NULLIF(p_payload->>'email',''),COALESCE((p_payload->>'status')::smallint,1))
+      ON CONFLICT (tenant_id,subject) DO UPDATE SET
+        username=COALESCE(EXCLUDED.username,public.tenant_memberships.username),
+        email=COALESCE(EXCLUDED.email,public.tenant_memberships.email),
+        status=EXCLUDED.status;
+    RETURN true;
+  END IF;
   IF p_kind='subscription.change' THEN
     source_rev:=(p_payload->>'source_version')::bigint;
     IF source_rev IS NULL OR source_rev<1 THEN
@@ -517,8 +555,12 @@ BEGIN
     IF member_role IS NOT NULL AND member_role<>1 THEN
       RAISE EXCEPTION 'Subject has another role' USING ERRCODE='23505';
     END IF;
-    INSERT INTO public.tenant_memberships(tenant_id,subject,role)
-      VALUES(tid,p_payload->>'manager_subject',1) ON CONFLICT DO NOTHING;
+    INSERT INTO public.tenant_memberships(tenant_id,subject,role,username,email,status)
+      VALUES(tid,p_payload->>'manager_subject',1,NULLIF(p_payload->>'manager_username',''),
+        NULLIF(p_payload->>'manager_email',''),1)
+      ON CONFLICT (tenant_id,subject) DO UPDATE SET
+        username=COALESCE(EXCLUDED.username,public.tenant_memberships.username),
+        email=COALESCE(EXCLUDED.email,public.tenant_memberships.email);
     INSERT INTO public.tenant_site_grants(tenant_id,subject,site_id,granted_by)
       VALUES(tid,p_payload->>'manager_subject',sid,'platform-provisioner') ON CONFLICT DO NOTHING;
     INSERT INTO public.tenant_policies(tenant_id,version,record_mode,retention_days,created_by)

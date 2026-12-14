@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, createPlatformIdentity } from '../../api';
+import { Notice } from '../../../../shared/ui/Notice';
 import { validateTenant, type TenantCreate } from '../../../../shared/api/contracts';
 
 type Login={username:string;subject:string};
@@ -85,7 +86,7 @@ export function PlatformAdministration({token,role}:{token:string;role?:'manager
   return <div className="page-flow"><div className="page-heading"><div>
     <span className="eyebrow">PLATFORM CONSOLE</span><h1>Administration</h1>
     <p>Assign operators to tenants; provision a site Manager using an existing login.</p>
-  </div></div>{message&&<p role="status" className="notice">{message}</p>}
+  </div></div><Notice message={message} onDismiss={() => setMessage('')} />
     <datalist id="platform-logins">{logins.map(item=><option key={item.subject} value={item.username}/>)}</datalist>
     {role==='manager'&&<section className="panel"><h2>Create an OIDC login</h2>
       <form onSubmit={event=>void identity(event)} className="form-row">

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Identity, Tenant } from '../api/client';
+import { Notice } from '../ui/Notice';
 
 export type Area = 'platform' | 'tenant';
 export type Page = 'overview' | 'tenants' | 'operators' | 'subscriptions' | 'live' | 'cameras' | 'sites' | 'alerts' |
@@ -9,7 +10,7 @@ const platformItems: Item[] = [
   { id: 'overview', label: 'Platform overview', icon: '◫' },
   { id: 'tenants', label: 'Tenants', icon: '▤' },
   { id: 'subscriptions', label: 'Subscriptions', icon: '◈' },
-  { id: 'operators', label: 'Administration', icon: '♙' },
+  { id: 'operators', label: 'Accounts', icon: '♙' },
 ];
 const tenantItems: Item[] = [
   { id: 'overview', label: 'Overview', icon: '◫' },
@@ -67,8 +68,7 @@ export function AppShell({ identity, area, page, tenantId, onPage, onTenant, onS
           <button className="quiet-button" onClick={onSignOut}>Sign out</button>
         </div>
       </header>
-      {message && <div className="notice" role="status" aria-live="polite"><span>{message}</span>
-        <button type="button" className="quiet-button" aria-label="Dismiss notice" onClick={onDismiss}>Dismiss</button></div>}
+      <Notice message={message} onDismiss={onDismiss} />
       <main className={`content ${page==='live'?'content-live':''}`} key={`${area}:${tenantId}:${page}`}>
         {children}
       </main>

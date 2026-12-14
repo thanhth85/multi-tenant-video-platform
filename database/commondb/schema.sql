@@ -19,10 +19,35 @@ CREATE TABLE IF NOT EXISTS tenants (
   FOREIGN KEY (plan_code,plan_version) REFERENCES plans(code,version)
 );
 -- 1 Manager, 2 Operator; grants never imply tenant membership or video access.
+-- status: 1 active, 2 inactive, 3 blocked, -1 deleted.
 CREATE TABLE IF NOT EXISTS platform_users (
   subject text PRIMARY KEY, role smallint NOT NULL CHECK (role IN (1,2)),
   created_by text, granted_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE platform_users ADD COLUMN IF NOT EXISTS username text;
+ALTER TABLE platform_users ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE platform_users ADD COLUMN IF NOT EXISTS status smallint NOT NULL DEFAULT 1;
+ALTER TABLE platform_users DROP CONSTRAINT IF EXISTS platform_users_status_check;
+ALTER TABLE platform_users ADD CONSTRAINT platform_users_status_check CHECK (status IN (1,2,3,-1));
+CREATE UNIQUE INDEX IF NOT EXISTS platform_users_username_uidx
+  ON platform_users (lower(username)) WHERE username IS NOT NULL AND status <> -1;
+CREATE UNIQUE INDEX IF NOT EXISTS platform_users_email_uidx
+  ON platform_users (lower(email)) WHERE email IS NOT NULL AND status <> -1;
+CREATE TABLE IF NOT EXISTS platform_ip_allowlist (
+  cidr cidr PRIMARY KEY, note text NOT NULL DEFAULT '',
+  created_by text, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS platform_settings (
+  key text PRIMARY KEY, value text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tenant_manager_profiles (
+  subject text PRIMARY KEY, tenant_id uuid NOT NULL REFERENCES tenants(id),
+  username text NOT NULL, email text, status smallint NOT NULL DEFAULT 1,
+  created_by text, created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (status IN (1,2,3,-1))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_manager_username_uidx
+  ON tenant_manager_profiles (tenant_id, lower(username)) WHERE status <> -1;
 CREATE TABLE IF NOT EXISTS platform_tenant_assignments (
   subject text NOT NULL REFERENCES platform_users(subject),
   tenant_id uuid NOT NULL REFERENCES tenants(id),
@@ -73,4 +98,4 @@ GRANT INSERT ON tenant_report_rollups TO common_dispatcher;
 ALTER TABLE platform_operations ALTER COLUMN site_id DROP NOT NULL;
 ALTER TABLE platform_outbox DROP CONSTRAINT IF EXISTS platform_outbox_kind_check;
 ALTER TABLE platform_outbox ADD CONSTRAINT platform_outbox_kind_check
-  CHECK (kind IN ('site.provision','site.activate','subscription.change'));
+  CHECK (kind IN ('site.provision','site.activate','subscription.change','account.status'));

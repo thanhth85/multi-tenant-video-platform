@@ -1,7 +1,8 @@
 -- Platform authority is checked inside each privileged function. No direct table grants.
 CREATE OR REPLACE FUNCTION platform_role() RETURNS smallint
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
-  SELECT role FROM public.platform_users WHERE subject=current_setting('app.subject',true)
+  SELECT role FROM public.platform_users
+  WHERE subject=current_setting('app.subject',true) AND status=1
 $$;
 REVOKE ALL ON FUNCTION platform_role() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_role() TO platform_api;
@@ -249,3 +250,185 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION platform_set_subscription(uuid,text,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_set_subscription(uuid,text,integer) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_account_for_login(login text)
+RETURNS TABLE(subject text, username text, email text, role smallint, status smallint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+  SELECT u.subject,u.username,u.email,u.role,u.status FROM public.platform_users u
+  WHERE u.status<>-1 AND (lower(u.username)=lower(btrim(login))
+    OR (u.email IS NOT NULL AND lower(u.email)=lower(btrim(login))))
+$$;
+REVOKE ALL ON FUNCTION platform_account_for_login(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_account_for_login(text) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_ip_allowed(caller text) RETURNS boolean
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  RETURN EXISTS(SELECT 1 FROM public.platform_ip_allowlist WHERE btrim(caller)::inet <<= cidr);
+EXCEPTION WHEN invalid_text_representation THEN
+  RETURN false;
+END $$;
+REVOKE ALL ON FUNCTION platform_ip_allowed(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_ip_allowed(text) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_list_allowlist()
+RETURNS TABLE(cidr text, note text) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  RETURN QUERY SELECT a.cidr::text,a.note FROM public.platform_ip_allowlist a ORDER BY a.cidr;
+END $$;
+REVOKE ALL ON FUNCTION platform_list_allowlist() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_list_allowlist() TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_add_allowlist(new_cidr text, new_note text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  INSERT INTO public.platform_ip_allowlist(cidr,note,created_by)
+    VALUES(btrim(new_cidr)::cidr,left(coalesce(new_note,''),200),current_setting('app.subject',true));
+  INSERT INTO public.platform_audit_events(subject,action)
+    VALUES(current_setting('app.subject',true),'platform.allowlist.add:'||btrim(new_cidr));
+END $$;
+REVOKE ALL ON FUNCTION platform_add_allowlist(text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_add_allowlist(text,text) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_remove_allowlist(old_cidr text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  DELETE FROM public.platform_ip_allowlist WHERE cidr=btrim(old_cidr)::cidr;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Address not listed' USING ERRCODE='22023'; END IF;
+  INSERT INTO public.platform_audit_events(subject,action)
+    VALUES(current_setting('app.subject',true),'platform.allowlist.remove:'||btrim(old_cidr));
+END $$;
+REVOKE ALL ON FUNCTION platform_remove_allowlist(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_remove_allowlist(text) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_list_accounts(account_role smallint)
+RETURNS TABLE(subject text, username text, email text, role smallint, status smallint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  RETURN QUERY SELECT u.subject,u.username,u.email,u.role,u.status FROM public.platform_users u
+    WHERE u.role=account_role AND u.status<>-1 ORDER BY u.username NULLS LAST,u.subject;
+END $$;
+REVOKE ALL ON FUNCTION platform_list_accounts(smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_list_accounts(smallint) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_save_account(new_subject text, new_username text, new_email text, new_role smallint)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  IF new_role NOT IN (1,2) OR new_username !~ '^[a-z][a-z0-9._-]{1,62}$' THEN
+    RAISE EXCEPTION 'Invalid account' USING ERRCODE='22023';
+  END IF;
+  INSERT INTO public.platform_users(subject,role,username,email,status,created_by)
+    VALUES(new_subject,new_role,new_username,NULLIF(btrim(new_email),''),1,current_setting('app.subject',true));
+  INSERT INTO public.platform_audit_events(subject,action)
+    VALUES(current_setting('app.subject',true),'platform.account.create:'||new_username);
+END $$;
+REVOKE ALL ON FUNCTION platform_save_account(text,text,text,smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_save_account(text,text,text,smallint) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_set_account_status(account_subject text, new_status smallint) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  IF new_status NOT IN (1,2,3,-1) OR account_subject=current_setting('app.subject',true) THEN
+    RAISE EXCEPTION 'Invalid status' USING ERRCODE='22023';
+  END IF;
+  UPDATE public.platform_users SET status=new_status
+    WHERE subject=account_subject AND role IN (1,2);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account not found' USING ERRCODE='22023'; END IF;
+  INSERT INTO public.platform_audit_events(subject,action)
+    VALUES(current_setting('app.subject',true),'platform.account.status:'||account_subject||':'||new_status);
+END $$;
+REVOKE ALL ON FUNCTION platform_set_account_status(text,smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_set_account_status(text,smallint) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_get_setting(setting_key text) RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role() IS NULL THEN RAISE EXCEPTION 'Platform access denied' USING ERRCODE='42501'; END IF;
+  RETURN (SELECT value FROM public.platform_settings WHERE key=setting_key);
+END $$;
+REVOKE ALL ON FUNCTION platform_get_setting(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_get_setting(text) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_set_setting(setting_key text, setting_value text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  IF setting_key<>'tenant_console_base' OR length(btrim(setting_value))<8 OR length(setting_value)>300 THEN
+    RAISE EXCEPTION 'Invalid setting' USING ERRCODE='22023';
+  END IF;
+  INSERT INTO public.platform_settings(key,value) VALUES(setting_key,btrim(setting_value))
+    ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value;
+END $$;
+REVOKE ALL ON FUNCTION platform_set_setting(text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_set_setting(text,text) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_list_tenant_managers()
+RETURNS TABLE(subject text, username text, email text, status smallint, tenant_id uuid, slug text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+DECLARE caller smallint;
+BEGIN
+  caller:=public.platform_role();
+  IF caller IS NULL THEN RAISE EXCEPTION 'Platform access denied' USING ERRCODE='42501'; END IF;
+  RETURN QUERY SELECT p.subject,p.username,p.email,p.status,p.tenant_id,t.slug
+    FROM public.tenant_manager_profiles p JOIN public.tenants t ON t.id=p.tenant_id
+    WHERE p.status<>-1 AND (caller=1 OR EXISTS(SELECT 1 FROM public.platform_tenant_assignments a
+      WHERE a.subject=current_setting('app.subject',true) AND a.tenant_id=p.tenant_id))
+    ORDER BY t.slug,p.username;
+END $$;
+REVOKE ALL ON FUNCTION platform_list_tenant_managers() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_list_tenant_managers() TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_queue_manager(new_tenant uuid, new_subject text, new_username text,
+  new_email text, new_status smallint) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+DECLARE caller smallint; created_operation uuid;
+BEGIN
+  caller:=public.platform_role();
+  IF caller IS NULL THEN RAISE EXCEPTION 'Platform access denied' USING ERRCODE='42501'; END IF;
+  IF new_status=-1 AND caller<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  IF caller=2 AND (new_status NOT IN (1,2,3) OR NOT EXISTS(SELECT 1 FROM public.platform_tenant_assignments
+      WHERE subject=current_setting('app.subject',true) AND tenant_id=new_tenant)) THEN
+    RAISE EXCEPTION 'Tenant not assigned' USING ERRCODE='42501';
+  END IF;
+  IF new_status NOT IN (1,2,3,-1) THEN RAISE EXCEPTION 'Invalid status' USING ERRCODE='22023'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.tenant_manager_profiles
+      WHERE subject=new_subject AND tenant_id=new_tenant AND status<>-1) THEN
+    RAISE EXCEPTION 'Account not found' USING ERRCODE='22023';
+  END IF;
+  IF new_username IS NULL OR new_email IS NULL THEN
+    SELECT COALESCE(new_username, p.username), COALESCE(new_email, p.email, '')
+      INTO new_username, new_email
+    FROM public.tenant_manager_profiles p
+    WHERE p.subject=new_subject AND p.tenant_id=new_tenant;
+  END IF;
+  INSERT INTO public.platform_operations(tenant_id,kind) VALUES(new_tenant,'account.status')
+    RETURNING id INTO created_operation;
+  INSERT INTO public.platform_outbox(operation_id,kind,payload) VALUES(created_operation,'account.status',
+    jsonb_build_object('tenant_id',new_tenant,'manager_subject',new_subject,'username',new_username,
+      'email',new_email,'status',new_status));
+  UPDATE public.tenant_manager_profiles SET status=new_status, username=COALESCE(new_username,username),
+    email=COALESCE(NULLIF(new_email,''),email) WHERE subject=new_subject AND tenant_id=new_tenant;
+  INSERT INTO public.platform_audit_events(subject,action)
+    VALUES(current_setting('app.subject',true),'platform.tenant_manager.status:'||new_subject||':'||new_status);
+  RETURN created_operation;
+END $$;
+REVOKE ALL ON FUNCTION platform_queue_manager(uuid,text,text,text,smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_queue_manager(uuid,text,text,text,smallint) TO platform_api;
+
+CREATE OR REPLACE FUNCTION platform_save_tenant_manager(new_tenant uuid, new_subject text, new_username text, new_email text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF public.platform_role()<>1 THEN RAISE EXCEPTION 'Manager required' USING ERRCODE='42501'; END IF;
+  IF new_username !~ '^[a-z][a-z0-9._-]{1,62}$' THEN RAISE EXCEPTION 'Invalid account' USING ERRCODE='22023'; END IF;
+  INSERT INTO public.tenant_manager_profiles(subject,tenant_id,username,email,status,created_by)
+    VALUES(new_subject,new_tenant,new_username,NULLIF(btrim(new_email),''),1,current_setting('app.subject',true));
+  PERFORM public.platform_queue_manager(new_tenant,new_subject,new_username,NULLIF(btrim(new_email),''),1);
+END $$;
+REVOKE ALL ON FUNCTION platform_save_tenant_manager(uuid,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_save_tenant_manager(uuid,text,text,text) TO platform_api;

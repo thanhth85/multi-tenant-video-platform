@@ -21,7 +21,7 @@ def tenant_context(tenant_id: UUID, claims=Depends(principal)):
     subject = claims['sub']
     with db.transaction(subject=subject, tenant_id=tenant_id) as connection:
         member = db.one(connection, """SELECT m.role FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id
-            WHERE m.tenant_id=%s AND m.subject=%s AND t.status='active' """,
+            WHERE m.tenant_id=%s AND m.subject=%s AND m.status=1 AND t.status='active' """,
                         (tenant_id, subject))
         if not member:
             raise HTTPException(404, 'Tenant not found')

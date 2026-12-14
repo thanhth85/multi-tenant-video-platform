@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { changePlatformSubscription, listPlatformPlans, type PlanRecord } from '../../api';
+import { Notice } from '../../../../shared/ui/Notice';
 
 export function Subscriptions({ token }: { token: string }) {
   const [plans, setPlans] = useState<PlanRecord[]>([]);
@@ -29,7 +30,7 @@ export function Subscriptions({ token }: { token: string }) {
     <span className="eyebrow">PLATFORM CONSOLE</span><h1>Subscriptions</h1>
     <p>A plan change is written in CommonDB and applied to TenantDB by the outbox.</p>
   </div></div>
-    {message && <p role="status" className="notice">{message}</p>}
+    <Notice message={message} onDismiss={() => setMessage('')} />
     <section className="panel"><h2>Change an active tenant plan</h2>
       <form className="form-row" onSubmit={event => void submit(event)}>
         <label>Tenant ID <input name="tenant_id" required/></label>

@@ -32,15 +32,25 @@ class SubscriptionPayload(InputModel):
     hot_included_tb: Decimal = Field(ge=0)
     monthly_usd: Decimal = Field(ge=0)
 
+class AccountStatusPayload(InputModel):
+    tenant_id: UUID
+    manager_subject: str = Field(min_length=1, max_length=200)
+    username: str | None = None
+    email: str | None = None
+    status: int
+
+
 class ProvisionEvent(InputModel):
     event_id: UUID
-    kind: str = Field(pattern=r'^(site\.(provision|activate)|subscription\.change)$')
-    payload: ProvisionPayload | SubscriptionPayload
+    kind: str = Field(pattern=r'^(site\.(provision|activate)|subscription\.change|account\.status)$')
+    payload: ProvisionPayload | SubscriptionPayload | AccountStatusPayload
 
     @model_validator(mode='after')
     def kind_matches_payload(self):
         if self.kind == 'subscription.change' and not isinstance(self.payload, SubscriptionPayload):
             raise ValueError('subscription.change requires a subscription payload')
+        if self.kind == 'account.status' and not isinstance(self.payload, AccountStatusPayload):
+            raise ValueError('account.status requires an account payload')
         if self.kind.startswith('site.') and not isinstance(self.payload, ProvisionPayload):
             raise ValueError('site events require a site payload')
         return self
