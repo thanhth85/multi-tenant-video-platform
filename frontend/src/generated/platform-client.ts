@@ -24,17 +24,6 @@ export interface HTTPValidationError {
   detail?: ValidationError[];
 }
 
-export interface IdentityCreated {
-  subject: string;
-  username: string;
-}
-
-export interface IdentityInput {
-  username: string;
-  email?: string | null;
-  temporary_password: string;
-}
-
 export interface Membership {
   tenant_id: string;
   slug: string;
@@ -50,15 +39,6 @@ export interface OperationStatus {
   attempts: number;
   last_error?: string | null;
   updated_at: string;
-}
-
-export interface OperatorCreated {
-  subject: string;
-  role: number;
-}
-
-export interface OperatorInput {
-  subject: string;
 }
 
 export interface OperatorList {
@@ -191,10 +171,6 @@ export function getPlatformConfig(token: string, query?: Query): Promise<Platfor
   return request<PlatformConfig>("platform", withQuery(`/api/v1/platform/config`, query), token);
 }
 
-export function createPlatformIdentity(token: string, body: IdentityInput, query?: Query): Promise<IdentityCreated> {
-  return request<IdentityCreated>("platform", withQuery(`/api/v1/platform/identities`, query), token, "POST", body);
-}
-
 export function getPlatformMe(token: string, query?: Query): Promise<PlatformMe> {
   return request<PlatformMe>("platform", withQuery(`/api/v1/platform/me`, query), token);
 }
@@ -205,10 +181,6 @@ export function getPlatformOperations(token: string, operationId: string, query?
 
 export function getPlatformOperators(token: string, query?: Query): Promise<OperatorList> {
   return request<OperatorList>("platform", withQuery(`/api/v1/platform/operators`, query), token);
-}
-
-export function postPlatformOperators(token: string, body: OperatorInput, query?: Query): Promise<OperatorCreated> {
-  return request<OperatorCreated>("platform", withQuery(`/api/v1/platform/operators`, query), token, "POST", body);
 }
 
 export function deletePlatformOperatorsTenants(token: string, subject: string, tenantId: string, query?: Query): Promise<Deleted> {

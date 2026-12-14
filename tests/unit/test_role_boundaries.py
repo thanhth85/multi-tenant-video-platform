@@ -6,7 +6,7 @@ from unittest.mock import patch
 from uuid import UUID
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from fastapi import HTTPException
-from backend.platform.api.v1 import platform
+from backend.platform.api.v1 import accounts as platform_accounts
 from backend.tenant.api.v1 import members as tenants
 from backend.tenant.api.v1.dependencies import TenantContext
 
@@ -17,8 +17,8 @@ context=TenantContext(SimpleNamespace(),'11111111-1111-4111-8111-111111111111','
 with patch.object(tenants.db,'all_rows',return_value=[{'site_id':own}]):
     for scope in ([foreign],[]):
         try:
-            tenants.put_member(tenants.MemberInput(subject='someone',role='viewer',site_ids=scope),
-                               context)
+            tenants.create_account(tenants.AccountInput(username='ada', email='ada@example.com',
+                                                        role='viewer', site_ids=scope), context)
         except HTTPException as exc:
             assert exc.status_code==403
         except ValueError:
@@ -27,11 +27,10 @@ with patch.object(tenants.db,'all_rows',return_value=[{'site_id':own}]):
             raise AssertionError('Manager delegated outside the assigned site')
 
 try:
-    platform.create_operator(platform.OperatorInput(subject='someone'),context=(object(),2))
+    platform_accounts.create_account(
+        platform_accounts.AccountInput(username='ada', email='ada@example.com'),
+        None, 'operator', (object(), 2, {'sub': 'caller'}))
 except HTTPException as exc:
     assert exc.status_code==403
 else:raise AssertionError('Platform Operator created another Operator')
-with patch.object(platform.db,'one',return_value={'subject':'new','role':2}):
-    result=platform.create_operator(platform.OperatorInput(subject='new'),context=(object(),1))
-    assert result['role']==2
 print('Manager site delegation and Platform Operator restrictions: PASS')

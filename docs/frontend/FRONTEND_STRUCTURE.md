@@ -4,12 +4,12 @@ One Vite package builds two consoles. `VITE_CONSOLE=platform` or `VITE_CONSOLE=t
 
 Generated clients live in `src/generated/`. Each console re-exports the calls it owns from `src/apps/*/api/index.ts`:
 
-* Platform: plan list, subscription change, OIDC login creation
+* Platform: plan list and subscription change
 * Tenant: reconciliation findings, invoice payments, route revocation
 
 Those functions only call `/api/v1/...` on that console. Older screens still use the typed `api()` helper, which rejects a path that belongs to the other console.
 
-Navigation adds **Subscriptions** on the platform console and **Reconciliation** for a tenant manager. Billing can record a payment. Camera operators and managers can revoke route grants. A platform manager can create an identity-provider login.
+Navigation adds **Subscriptions** on the platform console and **Reconciliation** for a tenant manager. Billing can record a payment. Camera operators and managers can revoke route grants. A platform manager creates accounts from the Accounts page.
 
 `VITE_OTHER_CONSOLE_URL` overrides the link to the other console. The local default is port 5173 for the tenant console and 5174 for the platform console.
 

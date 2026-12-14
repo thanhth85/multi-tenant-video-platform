@@ -27,7 +27,7 @@ Entrypoints:
 ## Features that cross the process boundary
 
 * **Subscriptions.** `PUT /api/v1/platform/tenants/{id}/subscription` calls `platform_set_subscription` and returns 202. TenantDB changes only when the provisioner applies `subscription.change`.
-* **OIDC admin.** `POST /api/v1/platform/identities` is platform-manager only. It calls Keycloak with `OIDC_ADMIN_*` from the environment. Creating an operator with an existing `subject` does not call Keycloak.
+* **Accounts.** `POST /api/v1/platform/accounts` and `POST /api/v1/platform/tenants/provision` are platform-manager only. They create the Keycloak user with `OIDC_ADMIN_*` and store username, email and status. The password is returned once and is not written to either database.
 * **Payments.** `POST /api/v1/tenants/{id}/invoices/{month}/payments` writes `invoice_payments` in the tenant transaction.
 * **Route revocation.** `POST /api/v1/tenants/{id}/cameras/{camera_id}/route/revoke` upserts `route_cutoffs`. Media auth reads that row for route tokens.
 * **Reconciliation.** The worker writes findings. `GET /api/v1/tenants/{id}/reconciliation` is the full-site manager view. The platform API does not serve them.

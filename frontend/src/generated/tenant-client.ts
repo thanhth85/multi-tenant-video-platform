@@ -197,20 +197,8 @@ export interface Member {
   site_ids: string[];
 }
 
-export interface MemberInput {
-  subject: string;
-  role: string;
-  site_ids: string[];
-}
-
 export interface MemberList {
   members: Member[];
-}
-
-export interface MemberSaved {
-  subject: string;
-  role: string;
-  site_ids: string[];
 }
 
 export interface Membership {
@@ -482,14 +470,6 @@ export function recordInvoicePayment(token: string, tenantId: string, month: str
 
 export function getTenantsMembers(token: string, tenantId: string, query?: Query): Promise<MemberList> {
   return request<MemberList>("tenant", withQuery(`/api/v1/tenants/${encodeURIComponent(tenantId)}/members`, query), token);
-}
-
-export function putTenantsMembers(token: string, tenantId: string, body: MemberInput, query?: Query): Promise<MemberSaved> {
-  return request<MemberSaved>("tenant", withQuery(`/api/v1/tenants/${encodeURIComponent(tenantId)}/members`, query), token, "PUT", body);
-}
-
-export function deleteTenantsMembers(token: string, tenantId: string, subject: string, query?: Query): Promise<Deleted> {
-  return request<Deleted>("tenant", withQuery(`/api/v1/tenants/${encodeURIComponent(tenantId)}/members/${encodeURIComponent(subject)}`, query), token, "DELETE");
 }
 
 export function getTenantsPolicy(token: string, tenantId: string, query?: Query): Promise<PolicyDocument> {

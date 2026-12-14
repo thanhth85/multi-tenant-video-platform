@@ -60,7 +60,7 @@ The Compose databases share a private container network, have distinct named vol
 | `database/commondb/`, `database/tenantdb/` | Independent schema, roles, and authority functions |
 | `contracts/openapi/`, `frontend/src/generated/` | Exported OpenAPI and the generated TypeScript clients |
 | `frontend/src/apps/platform/`, `frontend/src/apps/tenant/` | Separate pages and feature modules |
-| `frontend/src/shared/` | PKCE/session/layout, UI, path guard, and validation |
+| `frontend/src/shared/` | Session, layout, UI, path guard, and validation |
 | `gateway/`, `media-controller/`, `recorder/`, `operations/` | Site connector, placement, recording lifecycle; quota worker shim |
 | `deploy/config/`, `deploy/secrets/` | Non-secret environment files and the server secret name list |
 | `infra/compose/` | Local two-database Compose |
@@ -74,10 +74,10 @@ Logical ERD, physical columns, and the normalized table catalog are in [Database
 
 | Database | Authoritative tables | Important functions and access |
 | --- | --- | --- |
-| **CommonDB** | `platform_users`, `platform_tenant_assignments`, `platform_audit_events`, `tenants`, `sites`, `plans`, `platform_operations`, `platform_outbox`, `tenant_report_rollups` | `platform_role`, `platform_create_operator`, `platform_assign_tenant`, `platform_create_tenant`, `platform_add_site_manager`, `platform_operation`, `platform_tenant_stats`; Platform API has function EXECUTE, no table SELECT |
+| **CommonDB** | `platform_users`, `platform_tenant_assignments`, `platform_audit_events`, `tenants`, `sites`, `plans`, `platform_operations`, `platform_outbox`, `tenant_report_rollups` | `platform_role`, `platform_save_account`, `platform_assign_tenant`, `platform_create_tenant`, `platform_add_site_manager`, `platform_operation`, `platform_tenant_stats`; Platform API has function EXECUTE, no table SELECT |
 | **TenantDB** | `tenants`, `sites`, `plans` **read-only projections**, `provision_inbox`, `tenant_memberships`, `tenant_site_grants`, `cameras`, `camera_health`, `camera_events`, `gateway_agents`, `recording_events`, `recordings`, `tenant_policies`, `usage_events`, `usage_balances`, `invoices`, `alerts`, `audit_events`, `media_nodes`, `camera_assignments` | `tenant_apply_provision` and `tenant_report_rollups` private EXECUTE; Tenant API uses transaction-local subject/tenant and forced RLS; platform data tables do not exist here |
 
-There are no cross-database foreign keys, joins, or distributed transactions. CommonDB is authoritative for tenant/site identity, plan version and Platform assignments; TenantDB projections are updated by event ID and activate only after staging. Keep plan versions immutable. The first Manager is an existing OIDC subject supplied by the assigned Platform Operator. Assigning an operator still takes an existing OIDC subject. A platform manager can also create a Keycloak login with `POST /api/v1/platform/identities` when `OIDC_ADMIN_*` is set. A single TenantDB instance is the pilot; per-tenant database sharding would require an explicit registry and migration plan.
+There are no cross-database foreign keys, joins, or distributed transactions. CommonDB is authoritative for tenant/site identity, plan version and Platform assignments; TenantDB projections are updated by event ID and activate only after staging. Keep plan versions immutable. A platform manager creates accounts with a username and email. Keycloak stores the password and the API returns it once. Assigning an operator grants tenant IDs to that account. A single TenantDB instance is the pilot; per-tenant database sharding would require an explicit registry and migration plan.
 
 | Console | Role code | Scope |
 | --- | --- | --- |
@@ -95,10 +95,10 @@ Role numbers are **domain-specific SMALLINT**, so `2` means Platform Operator in
 | API | Primary tables/functions |
 | --- | --- |
 | Platform `GET /api/v1/platform/me`, `/overview`, `/tenants` | `platform_role`, `platform_tenant_stats`, audited CommonDB rollups |
-| Platform `GET/POST /api/v1/platform/operators`, assignment routes | `platform_users`, `platform_tenant_assignments`, audit functions |
+| Platform `GET /api/v1/platform/operators`, assignment routes | `platform_users`, `platform_tenant_assignments`, audit functions |
 | Platform `POST /api/v1/platform/tenants`, `POST .../site-managers` | Returns **202**, `operation_id`, `provisioning`; writes canonical IDs and `platform_outbox` only |
 | Platform `PUT /api/v1/platform/tenants/{id}/subscription`, `GET /api/v1/platform/plans` | `platform_set_subscription`, `platform_list_plans`, outbox kind `subscription.change` |
-| Platform `POST /api/v1/platform/identities` | Keycloak admin API; no TenantDB write |
+| Platform `POST /api/v1/platform/accounts`, `POST /api/v1/platform/tenants/provision` | Keycloak user plus CommonDB username, email and status; password is not stored |
 | Platform `GET /api/v1/platform/operations/{id}` | Assignment-filtered CommonDB operation state and error |
 | Private `POST /internal/provision`, `GET /internal/report-rollups` | Restricted provisioner; `tenant_apply_provision` and `tenant_report_rollups` |
 | Tenant `GET /api/v1/tenant/me`, `/api/v1/plans`, `GET /api/v1/tenants/{id}/sites` | Active projections and scoped membership/site grants |
@@ -123,7 +123,7 @@ docker compose --env-file .env -f infra/compose/compose.yaml ps -a
 docker compose --env-file .env -f infra/compose/compose.yaml logs --tail=100 common-bootstrap tenant-bootstrap common-seed tenant-seed platform-dispatcher tenant-provisioner platform-api tenant-api
 ```
 
-Open **Platform Console** at <http://127.0.0.1:5174> and **Tenant Console** at <http://127.0.0.1:5173>. The seeded demo identities are in `infra/compose/keycloak/orbro-platform-realm.json`; sign in with the appropriate console client. In Platform Administration, create a tenant using a real OIDC subject as first Manager. The response starts `provisioning`; the UI polls the operation and reports `active` or a retry error. Only after activation does that Manager see the new tenant/site in Tenant Console. The seeded demo has four file publishers, one gateway-fed fixture and one intentionally offline restricted-site camera. Test on an isolated development machine: the fixture uses local passwords and is not an internet-facing deployment.
+Open **Platform Console** at <http://127.0.0.1:5174> and **Tenant Console** at <http://127.0.0.1:5173>. Sign in with a username or email on the console that owns the account. Fixture usernames are in `infra/compose/keycloak/orbro-platform-realm.json`. In Accounts, provision a tenant with a manager username and email. The API starts provisioning and shows a one-time password. Only after activation does that manager see the new tenant and site in Tenant Console. The seeded demo has four file publishers, one gateway-fed fixture and one intentionally offline restricted-site camera. Test on an isolated development machine: the fixture uses local passwords and is not an internet-facing deployment.
 
 For offline tests install `backend/requirements.txt` in a venv and run from the root:
 

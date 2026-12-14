@@ -13,7 +13,7 @@ if '/cameras' in platform or '/api/v1/tenants/' in platform:
     raise SystemExit('platform client references tenant camera routes')
 if '/api/v1/platform/' in tenant:
     raise SystemExit('tenant client references platform routes')
-for name in ('listPlatformPlans', 'changePlatformSubscription', 'createPlatformIdentity'):
+for name in ('listPlatformPlans', 'changePlatformSubscription'):
     if name not in platform:
         raise SystemExit(f'platform client missing {name}')
 for name in ('listReconciliationFindings', 'recordInvoicePayment', 'revokeCameraRoute'):

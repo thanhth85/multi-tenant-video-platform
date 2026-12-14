@@ -18,11 +18,6 @@ from backend.tenant.domain.roles import ROLE_CODES, TENANT_ROLES
 
 router = APIRouter()
 
-class MemberInput(InputModel):
-    subject: str = Field(min_length=1, max_length=200)
-    role: str = Field(pattern='^(operator|viewer|billing)$')
-    site_ids: list[UUID] = Field(min_length=1, max_length=100)
-
 class AccountInput(InputModel):
     username: str = Field(pattern=r'^[a-z][a-z0-9._-]{1,62}$')
     email: str = Field(pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$', max_length=200)
@@ -54,59 +49,6 @@ def members(ctx: TenantContext=Depends(tenant_context)):
         names = {}
     return {'members':[{**row,'role':TENANT_ROLES[row['role']],
         'username': row['username'] or names.get(row['subject'], 'unknown login')} for row in rows]}
-
-@router.get('/api/v1/tenants/{tenant_id}/logins')
-def logins(ctx: TenantContext=Depends(tenant_context)):
-    require_role(ctx,'manager')
-    try:
-        return {'logins': list_logins()}
-    except DirectoryUnavailable as exc:
-        raise HTTPException(503, 'Login directory is unavailable') from exc
-
-@router.put('/api/v1/tenants/{tenant_id}/members')
-def put_member(payload:MemberInput,ctx:TenantContext=Depends(tenant_context)):
-    require_role(ctx,'manager')
-    if payload.subject==ctx.subject or len(set(payload.site_ids))!=len(payload.site_ids):
-        raise HTTPException(422,'Invalid member or duplicate sites')
-    available=own_sites(ctx)
-    if not set(payload.site_ids)<=available:
-        raise HTTPException(403,'Cannot delegate a site you do not manage')
-    conn=ctx.connection
-    conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',(str(ctx.tenant_id),))
-    existing=db.one(conn,'SELECT tenant_member_role(%s,%s) AS role',
-                    (ctx.tenant_id,payload.subject))
-    if existing['role']==1:
-        raise HTTPException(403,'Only the Platform provisioner can assign a Tenant Manager')
-    if existing['role'] is not None and not db.one(conn,'SELECT tenant_can_manage_member(%s,%s) AS allowed',
-                               (ctx.tenant_id,payload.subject))['allowed']:
-        raise HTTPException(403,'Member has grants outside your sites')
-    if existing['role'] is not None:
-        conn.execute('UPDATE tenant_memberships SET role=%s WHERE tenant_id=%s AND subject=%s',
-                     (ROLE_CODES[payload.role],ctx.tenant_id,payload.subject))
-    else:
-        conn.execute('INSERT INTO tenant_memberships(tenant_id,subject,role) VALUES(%s,%s,%s)',
-                     (ctx.tenant_id,payload.subject,ROLE_CODES[payload.role]))
-    conn.execute('DELETE FROM tenant_site_grants WHERE tenant_id=%s AND subject=%s',
-                 (ctx.tenant_id,payload.subject))
-    for site in payload.site_ids:
-        conn.execute('''INSERT INTO tenant_site_grants(tenant_id,subject,site_id,granted_by)
-                        VALUES(%s,%s,%s,%s)''',(ctx.tenant_id,payload.subject,site,ctx.subject))
-    record(ctx,'member.upsert',payload.subject,
-           {'role':payload.role,'site_ids':[str(site) for site in payload.site_ids]})
-    return {'subject':payload.subject,'role':payload.role,'site_ids':payload.site_ids}
-
-@router.delete('/api/v1/tenants/{tenant_id}/members/{subject}')
-def delete_member(subject:str,ctx:TenantContext=Depends(tenant_context)):
-    require_role(ctx,'manager')
-    if subject==ctx.subject or not db.one(ctx.connection,
-       'SELECT tenant_can_manage_member(%s,%s) AS allowed',(ctx.tenant_id,subject))['allowed']:
-        raise HTTPException(404,'Delegated member not found')
-    ctx.connection.execute('DELETE FROM tenant_site_grants WHERE tenant_id=%s AND subject=%s',
-                           (ctx.tenant_id,subject))
-    ctx.connection.execute('DELETE FROM tenant_memberships WHERE tenant_id=%s AND subject=%s AND role<>1',
-                           (ctx.tenant_id,subject))
-    record(ctx,'member.delete',subject)
-    return {'deleted':True}
 
 def _published(email, username, password):
     try:

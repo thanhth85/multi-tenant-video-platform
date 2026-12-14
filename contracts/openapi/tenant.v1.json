@@ -1707,113 +1707,6 @@
             }
           }
         }
-      },
-      "put": {
-        "summary": "Put Member",
-        "operationId": "put_member_api_v1_tenants__tenant_id__members_put",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MemberInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberSaved"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tenants/{tenant_id}/members/{subject}": {
-      "delete": {
-        "summary": "Delete Member",
-        "operationId": "delete_member_api_v1_tenants__tenant_id__members__subject__delete",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Subject"
-            }
-          },
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Deleted"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/v1/tenants/{tenant_id}/reconciliation": {
@@ -2062,39 +1955,6 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
-      },
-      "MemberInput": {
-        "properties": {
-          "subject": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Subject"
-          },
-          "role": {
-            "type": "string",
-            "pattern": "^(operator|viewer|billing)$",
-            "title": "Role"
-          },
-          "site_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Site Ids"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "subject",
-          "role",
-          "site_ids"
-        ],
-        "title": "MemberInput"
       },
       "PaymentInput": {
         "properties": {
@@ -2823,33 +2683,6 @@
           "members"
         ],
         "title": "MemberList",
-        "type": "object"
-      },
-      "MemberSaved": {
-        "additionalProperties": false,
-        "properties": {
-          "subject": {
-            "title": "Subject",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "site_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Site Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "subject",
-          "role",
-          "site_ids"
-        ],
-        "title": "MemberSaved",
         "type": "object"
       },
       "Site": {

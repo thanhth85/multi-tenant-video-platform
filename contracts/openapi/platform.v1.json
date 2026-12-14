@@ -218,47 +218,6 @@
             "HTTPBearer": []
           }
         ]
-      },
-      "post": {
-        "summary": "Create Operator",
-        "operationId": "create_operator_api_v1_platform_operators_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OperatorInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OperatorCreated"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
       }
     },
     "/api/v1/platform/operators/{subject}/tenants/{tenant_id}": {
@@ -544,49 +503,6 @@
           }
         }
       }
-    },
-    "/api/v1/platform/identities": {
-      "post": {
-        "summary": "Create Identity",
-        "operationId": "create_identity_api_v1_platform_identities_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdentityCreated"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
     }
   },
   "components": {
@@ -603,57 +519,6 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
-      },
-      "IdentityInput": {
-        "properties": {
-          "username": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Username"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
-          "temporary_password": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 12,
-            "title": "Temporary Password"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "username",
-          "temporary_password"
-        ],
-        "title": "IdentityInput"
-      },
-      "OperatorInput": {
-        "properties": {
-          "subject": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Subject"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "subject"
-        ],
-        "title": "OperatorInput"
       },
       "SiteManagerInput": {
         "properties": {
@@ -1074,25 +939,6 @@
         "title": "PlatformTenantPage",
         "type": "object"
       },
-      "OperatorCreated": {
-        "additionalProperties": false,
-        "properties": {
-          "subject": {
-            "title": "Subject",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "subject",
-          "role"
-        ],
-        "title": "OperatorCreated",
-        "type": "object"
-      },
       "OperatorRow": {
         "additionalProperties": false,
         "properties": {
@@ -1364,25 +1210,6 @@
           "status"
         ],
         "title": "SubscriptionAccepted",
-        "type": "object"
-      },
-      "IdentityCreated": {
-        "additionalProperties": false,
-        "properties": {
-          "subject": {
-            "title": "Subject",
-            "type": "string"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "subject",
-          "username"
-        ],
-        "title": "IdentityCreated",
         "type": "object"
       }
     },

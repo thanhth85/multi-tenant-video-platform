@@ -8,9 +8,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 from psycopg.errors import ForeignKeyViolation, InsufficientPrivilege, InvalidParameterValue, UniqueViolation
 
-from backend.platform.infrastructure.oidc_admin.client import (
-    AdminNotConfigured, IdentityExists, IdentityRejected, admin as identity_admin,
-)
 from backend.shared import db
 from backend.shared.auth.directory import DirectoryUnavailable, list_logins
 from backend.shared.config import settings
@@ -18,9 +15,6 @@ from backend.shared.contracts.base import InputModel
 from backend.shared.auth.oidc import principal
 
 router = APIRouter()
-
-class OperatorInput(InputModel):
-    subject: str = Field(min_length=1, max_length=200)
 
 class TenantInput(InputModel):
     slug: str = Field(pattern=r'^[a-z0-9][a-z0-9-]{2,62}$')
@@ -36,11 +30,6 @@ class SiteManagerInput(InputModel):
 class SubscriptionInput(InputModel):
     plan_code: str = Field(min_length=1, max_length=60)
     plan_version: int = Field(ge=1)
-
-class IdentityInput(InputModel):
-    username: str = Field(min_length=1, max_length=200)
-    email: str | None = Field(default=None, max_length=200)
-    temporary_password: str = Field(min_length=12, max_length=200)
 
 def platform_context(claims=Depends(principal)):
     with db.transaction(subject=claims['sub']) as conn:
@@ -93,15 +82,6 @@ def tenants(q: str = '', limit: int = 25, offset: int = 0, context=Depends(platf
     filtered = [row for row in rows if q.casefold() in row['slug'].casefold()]
     return {'as_of': datetime.now(timezone.utc), 'total': len(filtered),
             'tenants': filtered[offset:offset+limit]}
-
-@router.post('/api/v1/platform/operators', status_code=201)
-def create_operator(payload: OperatorInput, context=Depends(platform_context)):
-    conn, role = context
-    if role != 1: raise HTTPException(403, 'Platform Manager required')
-    try:
-        return db.one(conn, 'SELECT * FROM platform_create_operator(%s)', (payload.subject,))
-    except UniqueViolation as exc:
-        raise HTTPException(409, 'Operator already exists') from exc
 
 def _login_names():
     try:
@@ -208,17 +188,3 @@ def set_subscription(tenant_id: UUID, payload: SubscriptionInput, context=Depend
     except ForeignKeyViolation as exc:
         raise HTTPException(404, 'Active tenant or plan not found') from exc
     return {**row, 'status': 'provisioning'}
-
-@router.post('/api/v1/platform/identities', status_code=201)
-def create_identity(payload: IdentityInput, context=Depends(platform_context)):
-    _conn, role = context
-    if role != 1:
-        raise HTTPException(403, 'Platform Manager required')
-    try:
-        return identity_admin.create_login(payload.username, payload.email, payload.temporary_password)
-    except AdminNotConfigured as exc:
-        raise HTTPException(503, 'OIDC admin is not configured') from exc
-    except IdentityExists as exc:
-        raise HTTPException(409, 'Identity already exists') from exc
-    except IdentityRejected as exc:
-        raise HTTPException(502, 'OIDC admin rejected the request') from exc

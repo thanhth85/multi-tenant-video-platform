@@ -44,24 +44,7 @@ END $$;
 REVOKE ALL ON FUNCTION platform_tenant_stats() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_tenant_stats() TO platform_api;
 
-CREATE OR REPLACE FUNCTION platform_create_operator(new_subject text)
-RETURNS TABLE(subject text,role smallint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
-BEGIN
-  IF public.platform_role()<>1 OR public.platform_role() IS NULL THEN
-    RAISE EXCEPTION 'Manager required' USING ERRCODE='42501';
-  END IF;
-  IF nullif(btrim(new_subject),'') IS NULL OR length(new_subject)>200 THEN
-    RAISE EXCEPTION 'Invalid subject' USING ERRCODE='22023';
-  END IF;
-  INSERT INTO public.platform_users(subject,role,created_by)
-    VALUES(new_subject,2,current_setting('app.subject',true));
-  INSERT INTO public.platform_audit_events(subject,action)
-    VALUES(current_setting('app.subject',true),'platform.operator.create:'||new_subject);
-  RETURN QUERY SELECT new_subject,2::smallint;
-END $$;
-REVOKE ALL ON FUNCTION platform_create_operator(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION platform_create_operator(text) TO platform_api;
+DROP FUNCTION IF EXISTS platform_create_operator(text);
 
 CREATE OR REPLACE FUNCTION platform_list_operators()
 RETURNS TABLE(subject text,tenant_ids uuid[])

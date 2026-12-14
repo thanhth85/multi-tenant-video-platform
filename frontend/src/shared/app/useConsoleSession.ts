@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { request, type Config, type Identity } from '../api/client';
 import { parseConfig, parseIdentity } from '../api/validate';
-import { completeLogin, refreshAccess, sessionFromToken, type AccessSession } from './auth';
+import { refreshAccess, sessionFromToken, type AccessSession } from './auth';
 
 export function useConsoleSession(area:'platform'|'tenant') {
   const [config,setConfig]=useState<Config>();
@@ -14,9 +14,6 @@ export function useConsoleSession(area:'platform'|'tenant') {
       const response=await fetch(prefix+'/config');
       if(!response.ok)throw Error('Backend unavailable');
       const cfg=parseConfig(await response.json());if(!active)return;setConfig(cfg);
-      const access=await completeLogin(cfg);if(!active||!access)return;
-      const me=parseIdentity(await request<unknown>(area,prefix+'/me',access.accessToken),area);
-      if(!active)return;setSession(access);setIdentity(me);setMessage('');
     }catch(error){if(active)setMessage((error as Error).message);}})();
     return()=>{active=false;};},[area]);
   useEffect(()=>{

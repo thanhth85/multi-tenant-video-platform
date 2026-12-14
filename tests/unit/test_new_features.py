@@ -1,4 +1,4 @@
-"""Offline checks for subscriptions, route cutoff, reconciliation, payments and OIDC admin."""
+"""Offline checks for subscriptions, route cutoff, reconciliation and payments."""
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,13 +8,9 @@ import sys
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.platform.api.v1 import platform
-from backend.platform.infrastructure.oidc_admin.client import (
-    AdminNotConfigured, IdentityAdmin, IdentityExists,
-)
 from backend.shared.auth import route_grant as routes
 from backend.shared.config import settings
 from backend.tenant.infrastructure.tenantdb.payments import conflicts
@@ -34,61 +30,11 @@ assert kinds == {'hot_bytes', 'recording_bytes'}
 assert conflicts({'invoice_id': 'a', 'amount_usd': '2.00', 'method': 'ledger'}, 'b', '2.00', 'ledger')
 assert not conflicts({'invoice_id': 'a', 'amount_usd': '2.00', 'method': 'external'}, 'a', '2', 'external')
 
-class Transport:
-    def post(self, url, data=None, json=None, headers=None):
-        self.url = url
-        self.body = json
-        self.headers = headers
-        if url.endswith('/token'):
-            return type('R', (), {'status_code': 200, 'json': lambda self: {'access_token': 't'}, 'headers': {}})()
-        return type('R', (), {'status_code': 201, 'json': lambda self: {},
-                              'headers': {'location': 'http://idp/admin/realms/demo/users/subject-1'}})()
-
-os.environ['OIDC_ADMIN_BASE_URL'] = 'http://idp'
-os.environ['OIDC_ADMIN_REALM'] = 'demo'
-os.environ['OIDC_ADMIN_USERNAME'] = 'admin'
-os.environ['OIDC_ADMIN_PASSWORD'] = 'secret'
-transport = Transport()
-created = IdentityAdmin(transport).create_login('ada', None, 'temporary-pass')
-assert created == {'subject': 'subject-1', 'username': 'ada'}
-assert transport.body['credentials'][0]['temporary'] is True
-os.environ.pop('OIDC_ADMIN_PASSWORD')
-try:
-    IdentityAdmin(transport).create_login('ada', None, 'temporary-pass')
-except AdminNotConfigured:
-    pass
-else:
-    raise AssertionError('OIDC admin ran without a password')
-os.environ['OIDC_ADMIN_PASSWORD'] = 'secret'
-
-try:
-    platform.create_identity(platform.IdentityInput(username='ada', temporary_password='temporary-pass'),
-                             context=(object(), 2))
-except HTTPException as exc:
-    assert exc.status_code == 403
-else:
-    raise AssertionError('Operator created an identity')
-with patch.object(platform.identity_admin, 'create_login', side_effect=AdminNotConfigured):
-    try:
-        platform.create_identity(platform.IdentityInput(username='ada', temporary_password='temporary-pass'),
-                                 context=(object(), 1))
-    except HTTPException as exc:
-        assert exc.status_code == 503
-    else:
-        raise AssertionError('Missing OIDC admin was accepted')
-with patch.object(platform.identity_admin, 'create_login', side_effect=IdentityExists):
-    try:
-        platform.create_identity(platform.IdentityInput(username='ada', temporary_password='temporary-pass'),
-                                 context=(object(), 1))
-    except HTTPException as exc:
-        assert exc.status_code == 409
-    else:
-        raise AssertionError('Duplicate identity was accepted')
-
 paths = {route.path for route in platform.router.routes}
 assert '/api/v1/platform/tenants/{tenant_id}/subscription' in paths
 assert '/api/v1/platform/plans' in paths
-assert '/api/v1/platform/identities' in paths
+assert '/api/v1/platform/identities' not in paths
+assert '/api/v1/platform/operators' not in {route.path for route in platform.router.routes if 'POST' in getattr(route, 'methods', set())}
 
 class Conn:
     def __init__(self):
@@ -142,4 +88,4 @@ with patch.object(settings, 'PROVISION_SECRET', 'test-secret'):
     assert rejected.status_code == 422
     event = ProvisionEvent.model_validate({'event_id': str(uuid4()), 'kind': 'subscription.change', 'payload': payload})
     assert event.kind == 'subscription.change'
-print('Subscriptions, route cutoff, reconciliation, payments and OIDC admin: PASS')
+print('Subscriptions, route cutoff, reconciliation and payments: PASS')

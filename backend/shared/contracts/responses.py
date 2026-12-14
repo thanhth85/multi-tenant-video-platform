@@ -84,11 +84,6 @@ class PlatformTenantPage(Doc):
     tenants: list[PlatformTenant]
 
 
-class OperatorCreated(Doc):
-    subject: str
-    role: int
-
-
 class OperatorRow(Doc):
     subject: str
     tenant_ids: list[str]
@@ -149,11 +144,6 @@ class SubscriptionAccepted(Doc):
     plan_code: str
     plan_version: int
     status: str
-
-
-class IdentityCreated(Doc):
-    subject: str
-    username: str
 
 
 class PlanPublic(Doc):
@@ -253,12 +243,6 @@ class Member(Doc):
 
 class MemberList(Doc):
     members: list[Member]
-
-
-class MemberSaved(Doc):
-    subject: str
-    role: str
-    site_ids: list[str]
 
 
 class Site(Doc):
@@ -454,7 +438,6 @@ CATALOG = {
     ('GET', '/api/v1/platform/me'): PlatformMe,
     ('GET', '/api/v1/platform/overview'): PlatformOverview,
     ('GET', '/api/v1/platform/tenants'): PlatformTenantPage,
-    ('POST', '/api/v1/platform/operators'): OperatorCreated,
     ('GET', '/api/v1/platform/operators'): OperatorList,
     ('PUT', '/api/v1/platform/operators/{subject}/tenants/{tenant_id}'): Assigned,
     ('DELETE', '/api/v1/platform/operators/{subject}/tenants/{tenant_id}'): Deleted,
@@ -463,7 +446,6 @@ CATALOG = {
     ('GET', '/api/v1/platform/operations/{operation_id}'): OperationStatus,
     ('GET', '/api/v1/platform/plans'): PlanList,
     ('PUT', '/api/v1/platform/tenants/{tenant_id}/subscription'): SubscriptionAccepted,
-    ('POST', '/api/v1/platform/identities'): IdentityCreated,
     ('GET', '/api/v1/tenant/config'): TenantConfig,
     ('GET', '/api/v1/tenant/me'): TenantMe,
     ('GET', '/api/v1/tenants/{tenant_id}/summary'): Summary,
@@ -476,8 +458,6 @@ CATALOG = {
     ('DELETE', '/api/v1/tenants/{tenant_id}/cameras/{camera_id}'): Deleted,
     ('POST', '/api/v1/tenants/{tenant_id}/cameras/{camera_id}/publisher-credential'): PublisherCredential,
     ('GET', '/api/v1/tenants/{tenant_id}/members'): MemberList,
-    ('PUT', '/api/v1/tenants/{tenant_id}/members'): MemberSaved,
-    ('DELETE', '/api/v1/tenants/{tenant_id}/members/{subject}'): Deleted,
     ('GET', '/api/v1/tenants/{tenant_id}/sites'): SiteList,
     ('POST', '/api/v1/tenants/{tenant_id}/sites/{site_id}/gateways'): GatewayEnrolled,
     ('GET', '/api/v1/plans'): PlanList,
@@ -505,7 +485,6 @@ BINARY = {('GET', '/api/v1/tenants/{tenant_id}/recordings/{recording_id}/content
 ALIASES = {
     ('GET', '/api/v1/platform/plans'): 'listPlatformPlans',
     ('PUT', '/api/v1/platform/tenants/{tenant_id}/subscription'): 'changePlatformSubscription',
-    ('POST', '/api/v1/platform/identities'): 'createPlatformIdentity',
     ('GET', '/api/v1/tenants/{tenant_id}/reconciliation'): 'listReconciliationFindings',
     ('POST', '/api/v1/tenants/{tenant_id}/invoices/{month}/payments'): 'recordInvoicePayment',
     ('POST', '/api/v1/tenants/{tenant_id}/cameras/{camera_id}/route/revoke'): 'revokeCameraRoute',
