@@ -2,6 +2,17 @@
 
 A single-host **development and integration reference**. Platform Console and Tenant Console are separate React builds and FastAPI processes. CommonDB owns Platform identities/assignments and canonical tenant/site metadata; TenantDB owns tenant access, cameras, media metadata, policy, usage, recordings and invoices. MediaMTX/FFmpeg carry video outside Python. This is not a measured 100-tenant / 100,000–500,000-camera deployment. See [REPORT.md](REPORT.md) for evidence and limits. Design notes: [database ERD and physical schema](docs/database/DATABASE_DESIGN.md), [backend](docs/backend/BACKEND_STRUCTURE.md), [frontend](docs/frontend/FRONTEND_STRUCTURE.md), [environments](docs/deploy/ENVIRONMENTS_AND_DOCKER.md).
 
+## Tài liệu
+
+| Nhóm | File |
+| --- | --- |
+| Yêu cầu | [docs/requirements/YEU-CAU.md](docs/requirements/YEU-CAU.md) |
+| Phân tích | [docs/analysis/PHAN-TICH.md](docs/analysis/PHAN-TICH.md) |
+| Kiến trúc giải pháp | [docs/architecture/KIEN-TRUC-GIAI-PHAP.md](docs/architecture/KIEN-TRUC-GIAI-PHAP.md) |
+| Kiến trúc hệ thống | [docs/architecture/KIEN-TRUC-HE-THONG.md](docs/architecture/KIEN-TRUC-HE-THONG.md) |
+| Test case | [docs/testing/TEST-CASES.md](docs/testing/TEST-CASES.md) |
+| Hướng dẫn test | [docs/testing/HUONG-DAN-TEST.md](docs/testing/HUONG-DAN-TEST.md) |
+
 ## Architecture
 
 ```mermaid
