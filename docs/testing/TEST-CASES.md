@@ -1,28 +1,28 @@
-# Test case
+# Test cases
 
-Ca dưới đây mô tả kết quả mong đợi của bản hiện tại. Ca tự động hóa được ghi ở cột Script. Cách chạy nằm ở [hướng dẫn test](HUONG-DAN-TEST.md).
+The cases below describe the expected result of the current build. Automated cases are named in the Script column. How to run them is in the [test guide](TEST-GUIDE.md).
 
-Mật khẩu mẫu nằm trong `infra/compose/keycloak/orbro-platform-realm.json`, mỗi username một giá trị. Không ghi mật khẩu vào log khi chạy ca.
+Fixture passwords are in `infra/compose/keycloak/orbro-platform-realm.json`, one value per username. Do not write passwords to logs while running a case.
 
-| Mã | Vai trò | Bước | Kết quả mong đợi | Script |
+| ID | Role | Step | Expected result | Script |
 | --- | --- | --- | --- | --- |
-| TC-LOGIN-01 | Platform manager | Ở http://127.0.0.1:5174 đăng nhập `platform` hoặc `platform@example.com` với mật khẩu fixture. | Vào Platform Console. Token issuer là `http://127.0.0.1:8080/realms/orbro-platform`, audience `platform-api`. | Tay, sau Compose |
-| TC-LOGIN-02 | Tenant manager | Ở http://127.0.0.1:5173 đăng nhập `alice` hoặc `alice@example.com`. | Vào tenant `demo-a`, URL thành `/t/demo-a`. | Tay |
-| TC-LOGIN-03 | Tenant viewer | Đăng nhập `viewer` ở Platform Console. | HTTP 401. Câu báo: không có tài khoản platform, hãy sang Tenant Console. Banner đỏ. | `tests/unit/test_accounts.py` cho câu chữ; tay cho màu |
-| TC-LOGIN-04 | Platform manager | Đăng nhập `platform` ở Tenant Console. | HTTP 401. Câu báo: không có tài khoản tenant, hãy sang Platform Console. Banner đỏ. | `tests/unit/test_accounts.py` |
-| TC-LOGIN-05 | Platform manager | Đúng username `platform`, sai mật khẩu. | HTTP 401. “That password does not match this username.” Banner đỏ. Mã request nằm dòng phụ. | `tests/unit/test_accounts.py` cho câu chữ |
-| TC-LOGIN-06 | Tài khoản không Active | Đặt status 2, 3 hoặc −1 rồi đăng nhập. | HTTP 403. Không cấp token. | `tests/unit/test_accounts.py` |
-| TC-URL-01 | Cấu hình | Base `http://127.0.0.1:5173`, slug `demo-a`. | `http://127.0.0.1:5173/t/demo-a` | `tests/unit/test_accounts.py` |
-| TC-URL-02 | Cấu hình | Base `https://{slug}.example.com`, slug `demo-a`. | `https://demo-a.example.com` | `tests/unit/test_accounts.py` |
-| TC-NOTICE-01 | Giao diện | Các câu lỗi đăng nhập, “Tick at least one site…”, “Saved.”, “Copy the password”. | Lần lượt đỏ, đỏ, xanh lá, vàng. | `tests/unit/test_accounts.py` |
-| TC-ACCT-01 | Platform manager | Tạo platform manager từ máy có IP trong allowlist. | Có mật khẩu một lần. Hàng CommonDB status Active. User Keycloak bật. | Tay |
-| TC-ACCT-02 | Platform manager | Xóa hết mạng rồi tạo platform manager. | HTTP 403, thông báo kèm IP nhìn thấy. | Tay |
-| TC-ACCT-03 | Platform operator | Mở Accounts khi chỉ được gán `demo-a`. | Thấy tenant manager của `demo-a`. Không thấy nút tạo hoặc xóa. Đổi được Active, Inactive, Blocked. | Tay |
-| TC-MEMBER-01 | Tenant manager `alice` | Members, tick “Demo site”, tạo `billing-hanoi`. | Member role billing, chỉ site đã tick. Mật khẩu hiện một lần. | Tay |
-| TC-MEMBER-02 | Tenant manager | Không tick site rồi bấm tạo. | “Tick at least one site this person can open.” Banner đỏ. | `tests/unit/test_accounts.py` cho màu câu chữ |
-| TC-MEMBER-03 | Tenant manager | Đổi trạng thái của chính mình. | HTTP 422. Không đổi. | Tay |
-| TC-PROV-01 | Platform manager | Provision tenant khi provisioner đang tắt, rồi bật lại. | Operation ở provisioning hoặc failed, chưa có membership active. Sau khi bật, một lần áp inbox và tenant active. | `tests/integration/provision_tenant.py` và [cổng hai database](../DEPLOYMENT_TEST_PLAN.md) |
-| TC-SEC-01 | `tenant_api` | Chạy script RLS trong container tenant-api. | Không đọc tenant khác. Hết transaction thì mất `app.tenant_id`. | `tests/security/check_rls.py` |
-| TC-SEC-02 | `platform_api` | Chạy script quyền trong container platform-api. | EXECUTE hàm, không SELECT bảng camera. | `tests/security/check_platform_db.py` |
+| TC-LOGIN-01 | Platform manager | At http://127.0.0.1:5174, sign in as `platform` or `platform@example.com` with the fixture password. | Platform Console opens. Token issuer is `http://127.0.0.1:8080/realms/orbro-platform`, audience `platform-api`. | Manual, after Compose |
+| TC-LOGIN-02 | Tenant manager | At http://127.0.0.1:5173, sign in as `alice` or `alice@example.com`. | Tenant `demo-a` opens, and the URL becomes `/t/demo-a`. | Manual |
+| TC-LOGIN-03 | Tenant viewer | Sign in as `viewer` on the Platform Console. | HTTP 401. Message: no platform account, sign in on the Tenant Console. Red banner. | `tests/unit/test_accounts.py` for the wording; manual for the color |
+| TC-LOGIN-04 | Platform manager | Sign in as `platform` on the Tenant Console. | HTTP 401. Message: no tenant account, sign in on the Platform Console. Red banner. | `tests/unit/test_accounts.py` |
+| TC-LOGIN-05 | Platform manager | Username `platform`, wrong password. | HTTP 401. "That password does not match this username." Red banner. The request id is on a secondary line. | `tests/unit/test_accounts.py` for the wording |
+| TC-LOGIN-06 | Account that is not Active | Set status 2, 3, or −1, then sign in. | HTTP 403. No token is issued. | `tests/unit/test_accounts.py` |
+| TC-URL-01 | Configuration | Base `http://127.0.0.1:5173`, slug `demo-a`. | `http://127.0.0.1:5173/t/demo-a` | `tests/unit/test_accounts.py` |
+| TC-URL-02 | Configuration | Base `https://{slug}.example.com`, slug `demo-a`. | `https://demo-a.example.com` | `tests/unit/test_accounts.py` |
+| TC-NOTICE-01 | UI | Login error sentences, "Tick at least one site…", "Saved.", "Copy the password". | Red, red, green, amber, in that order. | `tests/unit/test_accounts.py` |
+| TC-ACCT-01 | Platform manager | Create a platform manager from a machine whose IP is on the allowlist. | A one-time password is shown. The CommonDB row is Active. The Keycloak user is enabled. | Manual |
+| TC-ACCT-02 | Platform manager | Remove every network, then create a platform manager. | HTTP 403, and the message includes the IP that was seen. | Manual |
+| TC-ACCT-03 | Platform operator | Open Accounts when assigned only to `demo-a`. | Tenant managers of `demo-a` are visible. Create and delete buttons are absent. Active, Inactive, and Blocked can be set. | Manual |
+| TC-MEMBER-01 | Tenant manager `alice` | On Members, tick "Demo site" and create `billing-hanoi`. | Member role is billing, limited to the ticked site. The password is shown once. | Manual |
+| TC-MEMBER-02 | Tenant manager | Create without ticking a site. | "Tick at least one site this person can open." Red banner. | `tests/unit/test_accounts.py` for the sentence color |
+| TC-MEMBER-03 | Tenant manager | Change their own status. | HTTP 422. Status does not change. | Manual |
+| TC-PROV-01 | Platform manager | Provision a tenant while the provisioner is stopped, then start it again. | The operation stays provisioning or failed, and there is no active membership yet. After the restart, the inbox is applied once and the tenant is active. | `tests/integration/provision_tenant.py` and the [two-database gates](../DEPLOYMENT_TEST_PLAN.md) |
+| TC-SEC-01 | `tenant_api` | Run the RLS script inside the tenant-api container. | Another tenant cannot be read. After the transaction, `app.tenant_id` is gone. | `tests/security/check_rls.py` |
+| TC-SEC-02 | `platform_api` | Run the privilege script inside the platform-api container. | Functions can be executed. The camera table cannot be selected. | `tests/security/check_platform_db.py` |
 
-Ca cổng A–E (bảo mật liên tenant, billing, mất nguồn, đa node, tải lớn) vẫn ở [kế hoạch nghiệm thu](../DEPLOYMENT_TEST_PLAN.md). Chúng cần môi trường lớn hơn Compose một máy.
+Gates A–E (cross-tenant security, billing, source loss, multiple nodes, high load) remain in the [acceptance plan](../DEPLOYMENT_TEST_PLAN.md). They need a larger environment than one-host Compose.

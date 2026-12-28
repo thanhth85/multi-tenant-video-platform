@@ -1,17 +1,19 @@
 # Multi-Tenant Video Surveillance Platform — v0.4
 
+Personal B2B multi-tenant video surveillance platform (FastAPI, PostgreSQL, React).
+
 A single-host **development and integration reference**. Platform Console and Tenant Console are separate React builds and FastAPI processes. CommonDB owns Platform identities/assignments and canonical tenant/site metadata; TenantDB owns tenant access, cameras, media metadata, policy, usage, recordings and invoices. MediaMTX/FFmpeg carry video outside Python. This is not a measured 100-tenant / 100,000–500,000-camera deployment. See [REPORT.md](REPORT.md) for evidence and limits. Design notes: [database ERD and physical schema](docs/database/DATABASE_DESIGN.md), [backend](docs/backend/BACKEND_STRUCTURE.md), [frontend](docs/frontend/FRONTEND_STRUCTURE.md), [environments](docs/deploy/ENVIRONMENTS_AND_DOCKER.md).
 
-## Tài liệu
+## Documents
 
-| Nhóm | File |
-| --- | --- |
-| Yêu cầu | [docs/requirements/YEU-CAU.md](docs/requirements/YEU-CAU.md) |
-| Phân tích | [docs/analysis/PHAN-TICH.md](docs/analysis/PHAN-TICH.md) |
-| Kiến trúc giải pháp | [docs/architecture/KIEN-TRUC-GIAI-PHAP.md](docs/architecture/KIEN-TRUC-GIAI-PHAP.md) |
-| Kiến trúc hệ thống | [docs/architecture/KIEN-TRUC-HE-THONG.md](docs/architecture/KIEN-TRUC-HE-THONG.md) |
-| Test case | [docs/testing/TEST-CASES.md](docs/testing/TEST-CASES.md) |
-| Hướng dẫn test | [docs/testing/HUONG-DAN-TEST.md](docs/testing/HUONG-DAN-TEST.md) |
+| Group | File | Description |
+| --- | --- | --- |
+| Requirements | [docs/requirements/REQUIREMENTS.md](docs/requirements/REQUIREMENTS.md) | Requirements for the running platform: actors, account rules, and what is out of scope. |
+| Analysis | [docs/analysis/ANALYSIS.md](docs/analysis/ANALYSIS.md) | Analysis of login, account status, console URLs, site access, and notice colors. |
+| Solution architecture | [docs/architecture/SOLUTION-ARCHITECTURE.md](docs/architecture/SOLUTION-ARCHITECTURE.md) | Solution architecture: two consoles, two databases, outbox provisioning, and passwords kept in Keycloak. |
+| System architecture | [docs/architecture/SYSTEM-ARCHITECTURE.md](docs/architecture/SYSTEM-ARCHITECTURE.md) | System architecture: local processes, ports, the login path, and the video path. |
+| Test cases | [docs/testing/TEST-CASES.md](docs/testing/TEST-CASES.md) | Test cases for login, console URLs, notices, accounts, members, provisioning, and security. |
+| Test guide | [docs/testing/TEST-GUIDE.md](docs/testing/TEST-GUIDE.md) | How to run offline scripts, type checks, Compose checks, and live database gates. |
 
 ## Architecture
 
@@ -108,6 +110,47 @@ Role numbers are **domain-specific SMALLINT**, so `2` means Platform Operator in
 
 OpenAPI: [Platform API](http://127.0.0.1:8001/docs), [Tenant API](http://127.0.0.1:8002/docs). Redis gates short-lived WHEP route issuance; MediaMTX rechecks authorization at the private callback. Recorded MP4 byte ranges currently pass through Tenant API. The frontend dynamically displays 1/4/9/16 visible WebRTC tiles and tears down peers on unmount; browser decode and high-scale resources must be measured.
 
+## Run and test on Linux and macOS (bash)
+
+From the repository root, with Docker, Docker Compose, Python 3.12+ and Node/npm installed. Start Docker first. If `docker info` cannot reach the engine, set `DOCKER_HOST` to that engine's socket.
+
+```bash
+docker info --format '{{.OSType}}'   # linux
+if [ ! -f .env ]; then python3 infra/compose/create_env.py; fi
+python3 infra/compose/create_env.py --upgrade
+docker compose --env-file .env -f infra/compose/compose.yaml config --quiet
+docker compose --env-file .env -f infra/compose/compose.yaml run --build --rm --no-deps demo-publisher python -m gateway.fixtures.generate_samples
+docker compose --env-file .env -f infra/compose/compose.yaml up -d --build
+docker compose --env-file .env -f infra/compose/compose.yaml ps -a
+docker compose --env-file .env -f infra/compose/compose.yaml logs --tail=100 common-bootstrap tenant-bootstrap common-seed tenant-seed platform-dispatcher tenant-provisioner platform-api tenant-api
+```
+
+Open **Platform Console** at <http://127.0.0.1:5174> and **Tenant Console** at <http://127.0.0.1:5173>. Sign in with a username or email on the console that owns the account. Fixture usernames are in `infra/compose/keycloak/orbro-platform-realm.json`. In Accounts, provision a tenant with a manager username and email. The API starts provisioning and shows a one-time password. Only after activation does that manager see the new tenant and site in Tenant Console. The seeded demo has four file publishers, one gateway-fed fixture and one intentionally offline restricted-site camera. Test on an isolated development machine: the fixture uses local passwords and is not an internet-facing deployment.
+
+For offline tests, install `backend/requirements.txt` in a venv and run from the root:
+
+```bash
+python3 tests/unit/test_control_plane.py
+python3 tests/unit/test_consoles.py
+python3 tests/unit/test_role_boundaries.py
+python3 tests/unit/test_phase_cde.py
+python3 tests/unit/test_provisioning.py
+python3 tests/contract/test_api.py
+cd frontend && npm ci && npm run build:platform && npm run build:tenant && cd ..
+```
+
+Vite 7 needs Node 20.19 or newer for those builds. On Node 18, `npx tsc -b` in `frontend/` still checks TypeScript.
+
+Then run the **live database gates** with each service's own credentials:
+
+```bash
+docker compose --env-file .env -f infra/compose/compose.yaml exec platform-api python tests/security/check_platform_db.py
+docker compose --env-file .env -f infra/compose/compose.yaml exec tenant-api python tests/security/check_rls.py
+docker compose --env-file .env -f infra/compose/compose.yaml exec tenant-provisioner python tests/security/check_provisioner_db.py
+```
+
+For an end-to-end tenant creation use `tests/integration/provision_tenant.py` with `PLATFORM_TOKEN`, `MANAGER_TOKEN` and matching `MANAGER_SUBJECT`. `docker compose ... down` stops services and **preserves** database and video volumes. Do not use `-v` if you want to keep data.
+
 ## Run and test on Windows (PowerShell)
 
 From the repository root, with Docker Desktop Linux engine, Docker Compose, Python 3.12+ and Node/npm installed:
@@ -148,3 +191,14 @@ docker compose --env-file .env -f infra/compose/compose.yaml exec tenant-provisi
 For an end-to-end tenant creation use `tests/integration/provision_tenant.py` with `PLATFORM_TOKEN` (Platform Manager/Operator), `MANAGER_TOKEN` (Tenant API audience) and matching `MANAGER_SUBJECT` environment variables. It creates a disposable tenant, polls its operation and checks TenantDB membership/site access. Run existing cross-tenant, media auth, outage and load scripts described in [tests/README.md](tests/README.md). Capture raw CPU/RSS, FPS, latency and object metrics before claiming performance. `docker compose ... down` stops services and **preserves** database/video volumes; do not use `-v` if you want to keep data.
 
 **Existing v0.3 data is not migrated automatically.** The two new volumes are empty and the old `platform_pgdata` Docker volume is left untouched. Back up the old stack and rehearse a separate data transfer/cutover before pointing users at v0.4; see [migration plan](docs/MIGRATION_TWO_DATABASES.md). The present SQL bootstrap is for fresh development databases, not an in-place production migration.
+
+## Status and next work
+
+This repository is a single-host development and integration reference. Platform Console and Tenant Console can sign in with a username or email. Accounts, tenant provisioning, camera viewing, recording, and billing checks are in the current build. It is not a measured large-fleet deployment.
+
+Next work:
+
+- Optimize the APIs.
+- Optimize video stream processing.
+- Improve the UI so people can use it more easily.
+- Integrate AI in the Tenant Console.
