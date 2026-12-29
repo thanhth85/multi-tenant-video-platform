@@ -202,3 +202,9 @@ Next work:
 - Optimize video stream processing.
 - Improve the UI so people can use it more easily.
 - Integrate AI in the Tenant Console.
+
+## License
+
+This project's own source code and documentation are licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Thanhth. See [NOTICE](NOTICE).
+
+Third-party software used by the platform, including Keycloak, MediaMTX, FFmpeg, MinIO, PostgreSQL, and the frontend packages, stays under each project's own license.
